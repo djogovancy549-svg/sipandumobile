@@ -179,6 +179,7 @@ fun MainApp(
                         }
                     },
                     isSendingReply = isSendingReply,
+                    availableTickets = allComplaints.take(5).map { it.ticketNumber },
                     isAdminMode = isAdminMode,
                     onOpenAdminDialog = { showAdminDialog = true },
                     onSubmitRating = { rating, review ->

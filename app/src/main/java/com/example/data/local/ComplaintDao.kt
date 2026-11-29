@@ -54,8 +54,8 @@ interface ComplaintDao {
     @Query("DELETE FROM discussions WHERE ticketNumber = :ticketNumber")
     suspend fun deleteDiscussionsForTicket(ticketNumber: String)
 
-    @Query("DELETE FROM complaints WHERE ticketNumber IN ('RSUD-202611-0025', 'RSUD-202611-0041')")
-    suspend fun deleteSampleActivePlaceholders()
+    @Query("DELETE FROM complaints WHERE isArchived = 0")
+    suspend fun deleteActiveComplaints()
 
     // Automation Queries
     @Query("SELECT * FROM complaints WHERE isArchived = 0 AND responseType != '' AND timeStamp > 0")

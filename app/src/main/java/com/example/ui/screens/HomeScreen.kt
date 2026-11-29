@@ -504,8 +504,9 @@ fun HomeScreen(
                             label = "Aduan Selesai",
                             color = Color(0xFF2E7D32)
                         )
+                        val resolutionRate = if (totalCount > 0) "${(resolvedCount * 100 / totalCount)}%" else "0%"
                         StatItem(
-                            value = "98.4%",
+                            value = resolutionRate,
                             label = "Tingkat Solusi",
                             color = Color(0xFF6A1B9A)
                         )
@@ -519,13 +520,13 @@ fun HomeScreen(
             Column(modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)) {
                 PaddingTextHeader(
                     title = "Kategori Layanan Rumah Sakit",
-                    subtitle = "Pilih unit untuk melihat aduan atau membuat laporan spesifik"
+                    subtitle = "Pilih kategori untuk memfilter atau melihat pengaduan"
                 )
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(HospitalCategory.values()) { category ->
+                    items(SipanduPresets.primaryCategories) { categoryName ->
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.surface,
@@ -533,7 +534,7 @@ fun HomeScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable {
-                                    onSelectCategory(category.displayName)
+                                    onSelectCategory(categoryName)
                                     onNavigate(AppScreen.MY_COMPLAINTS)
                                 }
                         ) {
@@ -549,7 +550,7 @@ fun HomeScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = getCategoryIcon(category.displayName),
+                                        imageVector = getCategoryIcon(categoryName),
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(16.dp)
@@ -557,7 +558,7 @@ fun HomeScreen(
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = category.displayName,
+                                    text = categoryName,
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -605,15 +606,46 @@ fun HomeScreen(
             }
         }
 
-        items(complaints.take(3)) { complaint ->
-            ComplaintCardItem(
-                complaint = complaint,
-                onClick = {
-                    onSelectComplaint(complaint.ticketNumber)
-                    onNavigate(AppScreen.COMPLAINT_DETAIL)
-                },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp)
-            )
+        if (complaints.isEmpty()) {
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "Belum ada pengaduan di Google Sheet",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Kirim pengaduan baru atau ketuk Google Sheet Live untuk memuat data terbaru.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        } else {
+            items(complaints.take(3)) { complaint ->
+                ComplaintCardItem(
+                    complaint = complaint,
+                    onClick = {
+                        onSelectComplaint(complaint.ticketNumber)
+                        onNavigate(AppScreen.COMPLAINT_DETAIL)
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp)
+                )
+            }
         }
     }
 }

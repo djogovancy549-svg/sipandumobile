@@ -88,6 +88,7 @@ fun TrackComplaintScreen(
     onChatInputChange: (String) -> Unit,
     onSendMessage: (Boolean) -> Unit,
     isSendingReply: Boolean = false,
+    availableTickets: List<String> = emptyList(),
     isAdminMode: Boolean,
     onOpenAdminDialog: () -> Unit,
     onSubmitRating: (Int, String) -> Unit,
@@ -97,13 +98,6 @@ fun TrackComplaintScreen(
     var ratingStars by remember { mutableIntStateOf(complaint?.rating ?: 5) }
     var reviewText by remember { mutableStateOf(complaint?.feedbackReview ?: "") }
     var isSubmittedReview by remember { mutableStateOf(complaint?.rating != null && (complaint.rating ?: 0) > 0) }
-
-    val quickSampleTickets = listOf(
-        "RSUD-202611-0012",
-        "RSUD-202611-0025",
-        "RSUD-202611-0038",
-        "RSUD-202611-0041"
-    )
 
     LazyColumn(
         modifier = modifier
@@ -141,7 +135,7 @@ fun TrackComplaintScreen(
                         OutlinedTextField(
                             value = trackingInput,
                             onValueChange = onInputChange,
-                            placeholder = { Text("Contoh: RSUD-202611-0012") },
+                            placeholder = { Text("Masukkan ID / Nomor Tiket") },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("input_search_ticket"),
@@ -164,37 +158,38 @@ fun TrackComplaintScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    if (availableTickets.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
 
-                    // Quick Sample Chips
-                    Text(
-                        text = "Tiket Pengaduan Uji Coba Cepat:",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        quickSampleTickets.forEach { ticket ->
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (trackingInput == ticket) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        onInputChange(ticket)
-                                        onSearchTicket(ticket)
-                                    }
-                            ) {
-                                Text(
-                                    text = ticket,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (trackingInput == ticket) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
+                        Text(
+                            text = "Tiket Tersedia dari Google Sheet:",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            availableTickets.forEach { ticket ->
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (trackingInput == ticket) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            onInputChange(ticket)
+                                            onSearchTicket(ticket)
+                                        }
+                                ) {
+                                    Text(
+                                        text = ticket,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (trackingInput == ticket) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -226,12 +221,15 @@ fun TrackComplaintScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Tiket Tidak Ditemukan",
+                            text = if (trackingInput.isBlank()) "Belum Ada Tiket Dipilih" else "Tiket Tidak Ditemukan",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Pastikan nomor tiket yang Anda masukkan sudah sesuai, atau pilih salah satu contoh tiket di atas.",
+                            text = if (trackingInput.isBlank())
+                                "Masukkan nomor tiket pengaduan atau pilih laporan dari Papan Transparansi."
+                            else
+                                "Pastikan nomor tiket yang Anda masukkan sudah sesuai dengan data di Google Sheet.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp)

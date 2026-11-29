@@ -83,7 +83,6 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
         val database = AppDatabase.getDatabase(application, viewModelScope)
         repository = ComplaintRepository(database.complaintDao())
         viewModelScope.launch(Dispatchers.IO) {
-            repository.ensureSeedData()
             refreshFeedInternal(silent = true)
         }
     }
@@ -329,7 +328,7 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     // Ticket Selection & Tracking
-    private val _selectedTicketNumber = MutableStateFlow<String?>("RSUD-202611-0012")
+    private val _selectedTicketNumber = MutableStateFlow<String?>(null)
     val selectedTicketNumber: StateFlow<String?> = _selectedTicketNumber.asStateFlow()
 
     private val _trackingInput = MutableStateFlow("")

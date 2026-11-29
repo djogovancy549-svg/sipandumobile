@@ -1,6 +1,5 @@
 package com.example.data.repository
 
-import com.example.data.local.AppDatabase
 import com.example.data.local.ComplaintDao
 import com.example.data.local.ComplaintEntity
 import com.example.data.local.DiscussionEntity
@@ -125,12 +124,6 @@ class ComplaintRepository(private val complaintDao: ComplaintDao) {
         }
     }
 
-    suspend fun ensureSeedData() {
-        if (complaintDao.countComplaints() == 0) {
-            AppDatabase.populateInitialData(complaintDao)
-        }
-    }
-
     // Automation: arsipkanSetelah14Hari() & hapusPermanenSetelah6Tahun()
     suspend fun runAutomationTasks(): Pair<Int, Int> {
         val now = System.currentTimeMillis()
@@ -158,8 +151,8 @@ class ComplaintRepository(private val complaintDao: ComplaintDao) {
     suspend fun syncFeedFromAppsScript(webAppUrl: String): Result<Int> {
         val fetchResult = AppsScriptClient.fetchFeed(webAppUrl)
         return fetchResult.mapCatching { feedResult ->
+            complaintDao.deleteActiveComplaints()
             if (feedResult.complaints.isNotEmpty()) {
-                complaintDao.deleteSampleActivePlaceholders()
                 complaintDao.insertComplaints(feedResult.complaints)
                 val groupedDiscussions = feedResult.discussions.groupBy { it.ticketNumber }
                 for ((ticketId, discussions) in groupedDiscussions) {
