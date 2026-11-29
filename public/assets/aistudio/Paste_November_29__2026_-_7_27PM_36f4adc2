@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f8fafc; }
+    .card { background-color: white; border-radius: 1.25rem; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.03), 0 4px 6px -4px rgba(0, 0, 0, 0.02); padding: 1.75rem; border: 1px solid #f1f5f9; transition: all 0.3s ease; }
+    .card:hover { box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.03); }
+    .loader { border: 4px solid #e2e8f0; border-top: 4px solid #4f46e5; border-radius: 50%; width: 45px; height: 45px; animation: spin 1s linear infinite; margin: 100px auto; }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    
+    /* Animasi Transisi Banner */
+    .banner-slide { display: none; }
+    .banner-slide.active { display: flex; animation: fadeIn 0.6s ease-in-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* Pengaturan Cetak / Print Menyeluruh */
+    @media print {
+      body { background-color: white; font-size: 11px; }
+      .no-print { display: none !important; }
+      .card { box-shadow: none; border: 1px solid #cbd5e1; margin-bottom: 20px; page-break-inside: avoid; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { border: 1px solid #94a3b8; padding: 6px; text-align: left; }
+    }
+  </style>
+</head>
+<body class="p-4 md:p-8 text-slate-800 antialiased">
+
+  <div class="max-w-7xl mx-auto space-y-8">
+    
+    <!-- BANNER DINAMIS BERGAYA IKLAN (OTOMATIS SESUAI BULAN / TANGGAL) -->
+    <div class="relative overflow-hidden rounded-3xl shadow-xl text-white transition-all duration-500" id="banner-container">
+      
+      <!-- Slide 1: Kemerdekaan RI (Khusus Bulan Agustus) -->
+      <div class="banner-slide bg-gradient-to-r from-red-900 via-rose-800 to-red-950 p-6 md:p-10 flex-col md:flex-row md:items-center justify-between gap-6 relative" data-bulan="8">
+        <div class="absolute -right-10 -bottom-10 w-64 h-64 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
+        <div class="relative z-10 max-w-2xl">
+          <span class="bg-red-500/40 border border-red-400/30 text-red-100 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider inline-block mb-3">🇮🇩 Peringatan Hari Nasional (Agustus)</span>
+          <h1 class="text-2xl md:text-4xl font-extrabold tracking-tight">Merdeka dalam Pelayanan, Tangguh dalam Pengaduan</h1>
+          <p class="text-red-100 mt-2 text-sm md:text-base font-medium">Semarak Hari Kemerdekaan RI. Mari wujudkan masyarakat bebas hambatan informasi dan respons cepat pelayanan publik.</p>
+        </div>
+        <div class="relative z-10 flex items-center gap-3 no-print">
+          <button onclick="bukaModalGrafik()" class="bg-white text-red-900 hover:bg-red-50 font-bold py-2.5 px-6 rounded-2xl shadow-lg transition text-sm">Sampaikan Aspirasi</button>
+        </div>
+      </div>
+
+      <!-- Slide 2: Idul Fitri (Contoh Bulan April / Menyesuaikan) -->
+      <div class="banner-slide bg-gradient-to-r from-emerald-900 via-teal-800 to-slate-900 p-6 md:p-10 flex-col md:flex-row md:items-center justify-between gap-6 relative" data-bulan="4">
+        <div class="absolute -right-10 -bottom-10 w-64 h-64 bg-emerald-400/10 rounded-full blur-2xl pointer-events-none"></div>
+        <div class="relative z-10 max-w-2xl">
+          <span class="bg-emerald-500/40 border border-emerald-400/30 text-emerald-100 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider inline-block mb-3">🌙 Hari Raya Keagamaan</span>
+          <h1 class="text-2xl md:text-4xl font-extrabold tracking-tight">Selamat Hari Raya Idul Fitri</h1>
+          <p class="text-emerald-100 mt-2 text-sm md:text-base font-medium">Mohon Maaf Lahir dan Batin. Layanan pengaduan dan arsip digital tetap siaga melayani Anda dengan optimal.</p>
+        </div>
+        <div class="relative z-10 flex items-center gap-3 no-print">
+          <button onclick="window.print()" class="bg-amber-400 text-slate-900 hover:bg-amber-300 font-bold py-2.5 px-6 rounded-2xl shadow-lg transition text-sm">Hubungi Kami</button>
+        </div>
+      </div>
+
+      <!-- Slide 3: Natal (Khusus Bulan Desember) -->
+      <div class="banner-slide bg-gradient-to-r from-red-950 via-emerald-950 to-slate-900 p-6 md:p-10 flex-col md:flex-row md:items-center justify-between gap-6 relative" data-bulan="12">
+        <div class="relative z-10 max-w-2xl">
+          <span class="bg-red-500/40 border border-red-400/30 text-red-100 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider inline-block mb-3">🎄 Sukacita Natal (Desember)</span>
+          <h1 class="text-2xl md:text-4xl font-extrabold tracking-tight">Damai Natal Menyertai Kita Semua</h1>
+          <p class="text-slate-200 mt-2 text-sm md:text-base font-medium">Semoga sukacita dan kehangatan Natal membawa semangat baru dalam keterbukaan informasi publik.</p>
+        </div>
+        <div class="relative z-10 flex items-center gap-3 no-print">
+          <button onclick="bukaModalGrafik()" class="bg-white text-slate-900 font-bold py-2.5 px-6 rounded-2xl shadow-lg transition text-sm">Kunjungi Dashboard</button>
+        </div>
+      </div>
+
+      <!-- Slide 4: Tahun Baru (Khusus Bulan Januari) -->
+      <div class="banner-slide bg-gradient-to-r from-indigo-950 via-purple-900 to-slate-950 p-6 md:p-10 flex-col md:flex-row md:items-center justify-between gap-6 relative" data-bulan="1">
+        <div class="relative z-10 max-w-2xl">
+          <span class="bg-purple-500/40 border border-purple-400/30 text-purple-100 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider inline-block mb-3">🎆 Tahun Baru Masehi (Januari)</span>
+          <h1 class="text-2xl md:text-4xl font-extrabold tracking-tight">Wajah Baru, Semangat Baru!</h1>
+          <p class="text-purple-100 mt-2 text-sm md:text-base font-medium">Tingkatkan resolusi pelayanan publik yang lebih transparan, akurat, dan cepat tanggap.</p>
+        </div>
+        <div class="relative z-10 flex items-center gap-3 no-print">
+          <button onclick="window.print()" class="bg-indigo-500 text-white font-bold py-2.5 px-6 rounded-2xl shadow-lg transition text-sm">Mulai Akses Arsip</button>
+        </div>
+      </div>
+
+      <!-- Slide 5: Lahir Pancasila (Khusus Bulan Juni) -->
+      <div class="banner-slide bg-gradient-to-r from-amber-900 via-red-900 to-slate-900 p-6 md:p-10 flex-col md:flex-row md:items-center justify-between gap-6 relative" data-bulan="6">
+        <div class="relative z-10 max-w-2xl">
+          <span class="bg-amber-500/40 border border-amber-400/30 text-amber-100 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider inline-block mb-3">🦅 Hari Lahir Pancasila (Juni)</span>
+          <h1 class="text-2xl md:text-4xl font-extrabold tracking-tight">Merajut Persatuan Bangsa</h1>
+          <p class="text-amber-100 mt-2 text-sm md:text-base font-medium">Keadilan sosial bagi seluruh rakyat Indonesia melalui pelayanan publik yang inklusif.</p>
+        </div>
+        <div class="relative z-10 flex items-center gap-3 no-print">
+          <button onclick="bukaModalGrafik()" class="bg-amber-400 text-slate-900 font-bold py-2.5 px-6 rounded-2xl shadow-lg transition text-sm">Pelajari Sistem</button>
+        </div>
+      </div>
+
+      <!-- Slide 6: Sumpah Pemuda (Khusus Bulan Oktober) -->
+      <div class="banner-slide bg-gradient-to-r from-blue-900 via-indigo-900 to-cyan-950 p-6 md:p-10 flex-col md:flex-row md:items-center justify-between gap-6 relative" data-bulan="10">
+        <div class="relative z-10 max-w-2xl">
+          <span class="bg-blue-500/40 border border-blue-400/30 text-blue-100 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider inline-block mb-3">✊ Hari Sumpah Pemuda (Oktober)</span>
+          <h1 class="text-2xl md:text-4xl font-extrabold tracking-tight">Maju Bersama Indonesia Raya</h1>
+          <p class="text-blue-100 mt-2 text-sm md:text-base font-medium">Suara pemuda, suara kemajuan bangsa. Salurkan inovasi dan pengaduanmu demi perbaikan fasilitas publik.</p>
+        </div>
+        <div class="relative z-10 flex items-center gap-3 no-print">
+          <button onclick="window.print()" class="bg-cyan-400 text-slate-900 font-bold py-2.5 px-6 rounded-2xl shadow-lg transition text-sm">Kirim Pengaduan</button>
+        </div>
+      </div>
+
+      <!-- Slide 7: Hari Pendidikan Nasional (Khusus Bulan Mei) -->
+      <div class="banner-slide bg-gradient-to-r from-amber-800 via-orange-800 to-slate-900 p-6 md:p-10 flex-col md:flex-row md:items-center justify-between gap-6 relative" data-bulan="5">
+        <div class="relative z-10 max-w-2xl">
+          <span class="bg-amber-500/40 border border-amber-400/30 text-amber-100 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider inline-block mb-3">🎓 Hari Pendidikan Nasional (Mei)</span>
+          <h1 class="text-2xl md:text-4xl font-extrabold tracking-tight">Bergerak Bersama, Merdeka Belajar</h1>
+          <p class="text-amber-100 mt-2 text-sm md:text-base font-medium">Mendukung kualitas layanan dan fasilitas pendidikan melalui keterbukaan data serta aspirasi konstruktif.</p>
+        </div>
+        <div class="relative z-10 flex items-center gap-3 no-print">
+          <button onclick="window.print()" class="bg-white text-amber-900 font-bold py-2.5 px-6 rounded-2xl shadow-lg transition text-sm">Beri Masukan</button>
+        </div>
+      </div>
+
+      <!-- Slide 8: Iklan Telkomsel Style - Respons Cepat (Selalu Muncul sebagai Layanan Reguler) -->
+      <div class="banner-slide bg-gradient-to-r from-red-700 via-rose-700 to-purple-900 p-6 md:p-10 flex-col md:flex-row md:items-center justify-between gap-6 relative" data-selalu="true">
+        <div class="absolute -right-10 -bottom-10 w-64 h-64 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
+        <div class="relative z-10 max-w-2xl">
+          <span class="bg-black/30 border border-white/20 text-white text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider inline-block mb-3">⚡ Layanan Prima 24/7</span>
+          <h1 class="text-2xl md:text-4xl font-extrabold tracking-tight">Solusi di Genggaman, Aduan Tanpa Hambatan</h1>
+          <p class="text-rose-100 mt-2 text-sm md:text-base font-medium">Nikmati kemudahan memantau status pengaduan dan arsip secara real-time, transparan, dan akurat.</p>
+        </div>
+        <div class="relative z-10 flex items-center gap-3 no-print">
+          <button onclick="bukaModalGrafik()" class="bg-white text-red-700 font-bold py-2.5 px-6 rounded-2xl shadow-lg transition text-sm">Cek Status</button>
+        </div>
+      </div>
+
+      <!-- Slide 9: Iklan Telkomsel Style - Arsip Pintar (Selalu Muncul) -->
+      <div class="banner-slide bg-gradient-to-r from-blue-900 via-indigo-800 to-slate-900 p-6 md:p-10 flex-col md:flex-row md:items-center justify-between gap-6 relative" data-selalu="true">
+        <div class="relative z-10 max-w-2xl">
+          <span class="bg-blue-500/40 border border-blue-400/30 text-blue-100 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider inline-block mb-3">🛡️ Cloud Archive System</span>
+          <h1 class="text-2xl md:text-4xl font-extrabold tracking-tight">Terintegrasi, Rapi, dan Aman</h1>
+          <p class="text-blue-100 mt-2 text-sm md:text-base font-medium">Sistem pengarsipan otomatis berbasis digital. Data aman terjaga dengan manajemen retensi hingga 6 tahun.</p>
+        </div>
+        <div class="relative z-10 flex items-center gap-3 no-print">
+          <button onclick="window.print()" class="bg-emerald-400 text-slate-900 font-bold py-2.5 px-6 rounded-2xl shadow-lg transition text-sm">Lihat Analitik</button>
+        </div>
+      </div>
+
+      <!-- Slide 10: Iklan Telkomsel Style - Transparansi Publik (Selalu Muncul) -->
+      <div class="banner-slide bg-gradient-to-r from-emerald-900 via-teal-900 to-blue-950 p-6 md:p-10 flex-col md:flex-row md:items-center justify-between gap-6 relative" data-selalu="true">
+        <div class="relative z-10 max-w-2xl">
+          <span class="bg-emerald-500/40 border border-emerald-400/30 text-emerald-100 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider inline-block mb-3">📊 Open Data Publik</span>
+          <h1 class="text-2xl md:text-4xl font-extrabold tracking-tight">Transparansi Tanpa Batas</h1>
+          <p class="text-emerald-100 mt-2 text-sm md:text-base font-medium">Pantau rekapitulasi pengaduan triwulanan dan bulanan secara transparan langsung dari perangkat Anda.</p>
+        </div>
+        <div class="relative z-10 flex items-center gap-3 no-print">
+          <button onclick="bukaModalGrafik()" class="bg-white text-emerald-900 font-bold py-2.5 px-6 rounded-2xl shadow-lg transition text-sm">Buka Dashboard</button>
+        </div>
+      </div>
+
+      <!-- Tombol Navigasi Banner (Kiri & Kanan) -->
+      <div class="absolute bottom-4 right-6 flex items-center gap-2 no-print z-20" id="banner-nav-wrap">
+        <button onclick="gantiBanner(-1)" class="w-8 h-8 rounded-full bg-black/30 hover:bg-black/50 text-white flex items-center justify-center backdrop-blur-md transition">❮</button>
+        <span id="banner-indicator" class="text-xs font-bold px-2 text-white/90">1 / 1</span>
+        <button onclick="gantiBanner(1)" class="w-8 h-8 rounded-full bg-black/30 hover:bg-black/50 text-white flex items-center justify-center backdrop-blur-md transition">❯</button>
+      </div>
+
+    </div>
+
+    <!-- Informasi Pengelolaan Data Otomatis -->
+    <div class="bg-white border border-indigo-100 rounded-2xl p-4 md:p-5 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4 no-print text-sm text-slate-700">
+      <div class="flex items-center gap-3.5">
+        <div class="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-600 font-bold shrink-0 text-lg">
+          ℹ️
+        </div>
+        <div>
+          <span class="font-bold text-slate-900">Kebijakan Pengelolaan Otomatis:</span> 
+          Pengaduan berstatus <span class="text-indigo-600 font-semibold">dijawab</span> otomatis masuk arsip setelah <span class="font-bold underline">14 hari</span>, dan dihapus permanen setelah <span class="font-bold underline">6 tahun</span>.
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <button onclick="window.print()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2 px-4 rounded-xl text-xs transition">🖨️ Cetak PDF</button>
+        <button onclick="bukaModalGrafik()" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-2 px-4 rounded-xl text-xs transition shadow-sm">📊 Analitik Grafik</button>
+      </div>
+    </div>
+
+    <!-- Loading Spinner -->
+    <div id="loading" class="loader"></div>
+
+    <!-- Kotak Pesan Error -->
+    <div id="error-box" class="hidden bg-red-50 border-l-4 border-red-500 p-4 rounded-2xl mb-6 text-red-700 text-sm shadow-sm"></div>
+
+    <!-- Main Content -->
+    <div id="main-content" class="hidden space-y-8">
+      
+      <!-- Kartu Ringkasan Statistik (Stats Cards) -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div class="card border-l-4 border-indigo-500 bg-gradient-to-br from-white to-indigo-50/20">
+          <div class="flex justify-between items-start">
+            <div>
+              <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Arsip Pengaduan</p>
+              <p id="total-pengaduan" class="text-4xl font-extrabold text-slate-900 mt-2">0</p>
+            </div>
+            <div class="p-3 bg-indigo-50 text-indigo-600 rounded-2xl text-xl">📁</div>
+          </div>
+        </div>
+        <div class="card border-l-4 border-emerald-500 bg-gradient-to-br from-white to-emerald-50/20">
+          <div class="flex justify-between items-start">
+            <div>
+              <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Triwulan Tertinggi</p>
+              <p id="triwulan-tertinggi" class="text-3xl font-extrabold text-slate-900 mt-2">-</p>
+            </div>
+            <div class="p-3 bg-emerald-50 text-emerald-600 rounded-2xl text-xl">📈</div>
+          </div>
+        </div>
+        <div class="card border-l-4 border-purple-500 bg-gradient-to-br from-white to-purple-50/20">
+          <div class="flex justify-between items-start">
+            <div>
+              <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Bulan Tertinggi</p>
+              <p id="bulan-tertinggi" class="text-3xl font-extrabold text-slate-900 mt-2">-</p>
+            </div>
+            <div class="p-3 bg-purple-50 text-purple-600 rounded-2xl text-xl">📅</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SIMULASI PIVOT TABLE PROFESIONAL -->
+      <div class="card">
+        <div class="flex justify-between items-center mb-6">
+          <div>
+            <h2 class="text-xl font-bold text-slate-900">Ringkasan Analitik (Pivot Table)</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Distribusi jumlah pengaduan berdasarkan kategori dan triwulan</p>
+          </div>
+          <span class="text-xs font-bold bg-slate-100 text-slate-600 px-3 py-1.5 rounded-xl no-print">Format Matriks</span>
+        </div>
+        <div class="overflow-x-auto border border-slate-100 rounded-2xl">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead class="bg-slate-50 text-slate-700 font-bold">
+              <tr>
+                <th class="py-3.5 px-5 border-b">Jenis / Kategori Aduan</th>
+                <th class="py-3.5 px-5 border-b text-center">Q1</th>
+                <th class="py-3.5 px-5 border-b text-center">Q2</th>
+                <th class="py-3.5 px-5 border-b text-center">Q3</th>
+                <th class="py-3.5 px-5 border-b text-center">Q4</th>
+                <th class="py-3.5 px-5 border-b text-center bg-indigo-50/50 text-indigo-900">Total Keseluruhan</th>
+              </tr>
+            </thead>
+            <tbody id="pivot-table-body" class="divide-y divide-slate-100 font-medium text-slate-600"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tabel Daftar Data Utama & Filter -->
+      <div class="card">
+        <div class="flex flex-col md:flex-row justify-between items-center mb-6 gap-4 no-print">
+          <div>
+            <h2 class="text-xl font-bold text-slate-900">Daftar Rinci Arsip Pengaduan</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Cari dan filter riwayat data pengaduan yang telah diarsipkan</p>
+          </div>
+          
+          <div class="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto">
+            <input type="text" id="searchInput" placeholder="Cari ID, Nama, atau Isi..." onkeyup="filterData()" 
+              class="border border-slate-200 rounded-2xl px-4 py-2.5 text-sm w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-slate-50/50 font-medium">
+            
+            <!-- Dropdown Filter Bulan & Tahun -->
+            <select id="filterKategori" onchange="filterData()" 
+              class="border border-slate-200 rounded-2xl px-4 py-2.5 text-sm w-full sm:w-52 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-slate-50/50 font-medium">
+              <option value="">Semua Bulan & Tahun</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto border border-slate-100 rounded-2xl">
+          <table class="w-full text-left border-collapse whitespace-nowrap text-sm">
+            <thead class="bg-slate-50 sticky top-0 shadow-sm text-slate-700 font-bold">
+              <tr>
+                <th class="py-3.5 px-5 border-b">Tgl Arsip / Jawab</th>
+                <th class="py-3.5 px-5 border-b">ID Pengaduan</th>
+                <th class="py-3.5 px-5 border-b">Nama Pengadu</th>
+                <th class="py-3.5 px-5 border-b">Jenis Aduan</th>
+                <th class="py-3.5 px-5 border-b text-center no-print">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="table-body" class="divide-y divide-slate-100 font-medium text-slate-600"></tbody>
+          </table>
+        </div>
+
+        <!-- Pagination Controls -->
+        <div class="flex flex-col sm:flex-row justify-between items-center mt-5 gap-3 no-print">
+          <span id="pageInfo" class="text-xs font-semibold text-slate-500">Menampilkan halaman...</span>
+          <div class="flex items-center gap-2">
+            <button onclick="ubahHalaman(-1)" id="btnPrev" class="border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2 rounded-xl text-xs font-bold disabled:opacity-40 shadow-sm transition">Sebelumnya</button>
+            <span id="pageNumberDisplay" class="text-xs font-extrabold px-3 text-slate-700">1 / 1</span>
+            <button onclick="ubahHalaman(1)" id="btnNext" class="border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2 rounded-xl text-xs font-bold disabled:opacity-40 shadow-sm transition">Berikutnya</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DETAIL -->
+  <div id="modal-detail" class="hidden fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex justify-center items-center p-4">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto border border-slate-100">
+      <div class="p-6 border-b flex justify-between items-center bg-slate-50/80 rounded-t-3xl">
+        <h3 class="text-xl font-extrabold text-slate-900">Detail Pengaduan <span id="det-id" class="text-indigo-600"></span></h3>
+        <button onclick="tutupModal('modal-detail')" class="w-8 h-8 rounded-full bg-slate-200/60 flex items-center justify-center text-slate-500 hover:bg-slate-300 font-bold">✕</button>
+      </div>
+      <div class="p-6 space-y-5 text-sm">
+        <div class="grid grid-cols-2 gap-4 border-b border-slate-100 pb-5">
+          <div><span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Nama Pengadu</span><p id="det-nama" class="font-bold text-slate-800 mt-1 text-base"></p></div>
+          <div><span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Tanggal Arsip</span><p id="det-tgl" class="font-bold text-slate-800 mt-1 text-base"></p></div>
+        </div>
+        <div class="border-b border-slate-100 pb-5">
+          <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Kategori & Hal</span>
+          <p class="font-bold text-slate-800 mt-1.5 flex items-center gap-2 flex-wrap">
+            <span id="det-jenis" class="bg-indigo-50 text-indigo-700 border border-indigo-100 px-3 py-1 rounded-xl text-xs font-bold"></span> 
+            <span id="det-hal" class="font-medium text-slate-600"></span>
+          </p>
+        </div>
+        <div class="border-b border-slate-100 pb-5">
+          <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Isi Pengaduan</span>
+          <p id="det-isi" class="text-slate-700 bg-rose-50/40 p-4 rounded-2xl border border-rose-100/60 mt-1.5 leading-relaxed font-normal"></p>
+        </div>
+        <div>
+          <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Jawaban (<span id="det-jnsjawab"></span>)</span>
+          <p id="det-jawaban" class="text-slate-700 bg-emerald-50/40 p-4 rounded-2xl border border-emerald-100/60 mt-1.5 leading-relaxed font-normal"></p>
+        </div>
+      </div>
+      <div class="p-5 border-t bg-slate-50/80 text-right rounded-b-3xl">
+        <button onclick="tutupModal('modal-detail')" class="bg-slate-800 hover:bg-slate-900 text-white font-bold py-2.5 px-6 rounded-2xl text-xs shadow-md transition">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL GRAFIK & ANALITIK -->
+  <div id="modal-grafik" class="hidden fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex justify-center items-center p-4">
+    <div class="bg-slate-50 rounded-3xl shadow-2xl max-w-5xl w-full h-[90vh] flex flex-col border border-slate-200">
+      <div class="p-6 border-b flex justify-between items-center bg-white rounded-t-3xl">
+        <div>
+          <h3 class="text-xl font-extrabold text-slate-900">Analitik & Grafik Evaluasi</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Visualisasi statistik tren pengaduan lengkap</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <button onclick="window.print()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2 px-4 rounded-xl shadow-sm transition">🖨️ Cetak Grafik</button>
+          <button onclick="tutupModal('modal-grafik')" class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 hover:bg-slate-200 font-bold text-lg">✕</button>
+        </div>
+      </div>
+      <div class="p-6 overflow-y-auto flex-1 space-y-6">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div class="card"><h2 class="text-center font-bold text-xs text-slate-500 mb-4 uppercase tracking-wider">Statistik Bulanan</h2><div class="h-64"><canvas id="chartBulanan"></canvas></div></div>
+          <div class="card"><h2 class="text-center font-bold text-xs text-slate-500 mb-4 uppercase tracking-wider">Distribusi Triwulanan</h2><div class="h-64"><canvas id="chartTriwulan"></canvas></div></div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div class="card"><h2 class="text-center font-bold text-xs text-slate-500 mb-4 uppercase tracking-wider">Berdasarkan Kategori Aduan</h2><div class="h-64"><canvas id="chartKategori"></canvas></div></div>
+          <div class="card"><h2 class="text-center font-bold text-xs text-slate-500 mb-4 uppercase tracking-wider">Tren Tahunan</h2><div class="h-64"><canvas id="chartTahunan"></canvas></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let globalRawData = [];
+    let filteredData = [];
+    let statsCache = null;
+    let chartRendered = false;
+
+    let currentPage = 1;
+    const rowsPerPage = 10;
+
+    // Logika Banner Otomatis Sesuai Tanggal/Bulan
+    let activeBanners = [];
+    let currentBannerIndex = 0;
+    let bannerInterval = null;
+
+    function initBanners() {
+      const allSlides = document.getElementsByClassName('banner-slide');
+      const currentMonth = new Date().getMonth() + 1; // 1 = Januari, 8 = Agustus, dst.
+
+      // Filter banner berdasarkan bulan berjalan atau banner reguler (selalu)
+      for (let i = 0; i < allSlides.length; i++) {
+        let slideBulan = allSlides[i].getAttribute('data-bulan');
+        let slideSelalu = allSlides[i].getAttribute('data-selalu');
+
+        if (slideSelalu === "true" || (slideBulan && parseInt(slideBulan) === currentMonth)) {
+          activeBanners.push(allSlides[i]);
+        }
+      }
+
+      // Jika karena suatu hal tidak ada yang cocok, fallback ke semua atau slide pertama
+      if (activeBanners.length === 0 && allSlides.length > 0) {
+        activeBanners.push(allSlides[0]);
+      }
+
+      // Tampilkan slide pertama yang aktif
+      tampilkanBanner(0);
+
+      // Jalankan slideshow otomatis hanya pada banner yang aktif bulan ini (berganti tiap 6 detik)
+      if (activeBanners.length > 1) {
+        bannerInterval = setInterval(function() {
+          gantiBanner(1);
+        }, 6000);
+      } else {
+        // Sembunyikan tombol navigasi jika banner aktif hanya 1 buah
+        const navWrap = document.getElementById('banner-nav-wrap');
+        if (navWrap) navWrap.style.display = 'none';
+      }
+    }
+
+    function tampilkanBanner(index) {
+      // Sembunyikan semua slide terlebih dahulu
+      const allSlides = document.getElementsByClassName('banner-slide');
+      for (let i = 0; i < allSlides.length; i++) {
+        allSlides[i].classList.remove('active');
+      }
+
+      if (activeBanners.length === 0) return;
+
+      currentBannerIndex = (index + activeBanners.length) % activeBanners.length;
+      activeBanners[currentBannerIndex].classList.add('active');
+      
+      const indicator = document.getElementById('banner-indicator');
+      if (indicator) {
+        indicator.innerText = (currentBannerIndex + 1) + " / " + activeBanners.length;
+      }
+    }
+
+    function gantiBanner(arah) {
+      tampilkanBanner(currentBannerIndex + arah);
+    }
+
+    // Jalankan inisialisasi banner saat halaman dimuat
+    initBanners();
+
+    google.script.run
+      .withSuccessHandler(onSuccess)
+      .withFailureHandler(onFailure)
+      .getDashboardData();
+
+    function onSuccess(res) {
+      document.getElementById('loading').style.display = 'none';
+      
+      if (!res.success) {
+        let errBox = document.getElementById('error-box');
+        errBox.innerText = "Error: " + res.error;
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      document.getElementById('main-content').classList.remove('hidden');
+      statsCache = res.stats;
+      globalRawData = res.tableData;
+      filteredData = globalRawData;
+
+      document.getElementById('total-pengaduan').innerText = statsCache.total;
+      
+      let maxBulan = Object.keys(statsCache.bulanan).reduce((a, b) => statsCache.bulanan[a] > statsCache.bulanan[b] ? a : b);
+      document.getElementById('bulan-tertinggi').innerText = statsCache.bulanan[maxBulan] > 0 ? maxBulan + " (" + statsCache.bulanan[maxBulan] + ")" : "-";
+
+      let maxTriwulan = Object.keys(statsCache.triwulan).reduce((a, b) => statsCache.triwulan[a] > statsCache.triwulan[b] ? a : b);
+      document.getElementById('triwulan-tertinggi').innerText = statsCache.triwulan[maxTriwulan] > 0 ? maxTriwulan + " (" + statsCache.triwulan[maxTriwulan] + ")" : "-";
+
+      loadDropdownFilter(globalRawData);
+      renderPivotTable();
+      renderTable();
+    }
+
+    function onFailure(err) {
+      document.getElementById('loading').style.display = 'none';
+      let errBox = document.getElementById('error-box');
+      errBox.innerText = "Gagal memuat sistem: " + err.message;
+      errBox.classList.remove('hidden');
+    }
+
+    function renderPivotTable() {
+      const pivotBody = document.getElementById('pivot-table-body');
+      const kategoriList = Object.keys(statsCache.kategori);
+
+      if (kategoriList.length === 0) {
+        pivotBody.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-slate-400 font-medium">Belum ada data analitik pivot.</td></tr>`;
+        return;
+      }
+
+      let pivotData = {};
+      kategoriList.forEach(kat => {
+        pivotData[kat] = { Q1: 0, Q2: 0, Q3: 0, Q4: 0, total: 0 };
+      });
+
+      globalRawData.forEach(row => {
+        let kat = row.jenisAduan || 'Lainnya';
+        if (!pivotData[kat]) {
+          pivotData[kat] = { Q1: 0, Q2: 0, Q3: 0, Q4: 0, total: 0 };
+        }
+        let date = new Date(row.tanggalRaw);
+        let m = date.getMonth();
+        if (m >= 0 && m <= 2) pivotData[kat].Q1++;
+        else if (m >= 3 && m <= 5) pivotData[kat].Q2++;
+        else if (m >= 6 && m <= 8) pivotData[kat].Q3++;
+        else if (m >= 9 && m <= 11) pivotData[kat].Q4++;
+        pivotData[kat].total++;
+      });
+
+      let html = '';
+      let grandQ1 = 0, grandQ2 = 0, grandQ3 = 0, grandQ4 = 0, grandTotal = 0;
+
+      for (let kat in pivotData) {
+        let d = pivotData[kat];
+        grandQ1 += d.Q1; grandQ2 += d.Q2; grandQ3 += d.Q3; grandQ4 += d.Q4; grandTotal += d.total;
+        html += `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-3.5 px-5 border-b font-bold text-slate-800">${kat}</td>
+            <td class="py-3.5 px-5 border-b text-center">${d.Q1}</td>
+            <td class="py-3.5 px-5 border-b text-center">${d.Q2}</td>
+            <td class="py-3.5 px-5 border-b text-center">${d.Q3}</td>
+            <td class="py-3.5 px-5 border-b text-center">${d.Q4}</td>
+            <td class="py-3.5 px-5 border-b text-center font-extrabold text-indigo-600 bg-indigo-50/20">${d.total}</td>
+          </tr>
+        `;
+      }
+
+      html += `
+        <tr class="bg-slate-100/70 font-extrabold text-slate-900">
+          <td class="py-3.5 px-5 border-t border-slate-200 uppercase text-xs tracking-wider">Total Keseluruhan</td>
+          <td class="py-3.5 px-5 border-t border-slate-200 text-center">${grandQ1}</td>
+          <td class="py-3.5 px-5 border-t border-slate-200 text-center">${grandQ2}</td>
+          <td class="py-3.5 px-5 border-t border-slate-200 text-center">${grandQ3}</td>
+          <td class="py-3.5 px-5 border-t border-slate-200 text-center">${grandQ4}</td>
+          <td class="py-3.5 px-5 border-t border-slate-200 text-center text-indigo-700 bg-indigo-100/50">${grandTotal}</td>
+        </tr>
+      `;
+
+      pivotBody.innerHTML = html;
+    }
+
+    function loadDropdownFilter(tableData) {
+      var selectFilter = document.getElementById('filterKategori'); 
+      if (!selectFilter) return;
+
+      var listBulanTahun = [...new Set(tableData.map(function(item) {
+        return item.bulanTahun;
+      }))];
+
+      selectFilter.innerHTML = '<option value="">Semua Bulan & Tahun</option>';
+
+      listBulanTahun.forEach(function(bt) {
+        var opt = document.createElement('option');
+        opt.value = bt;
+        opt.textContent = bt;
+        selectFilter.appendChild(opt);
+      });
+    }
+
+    function filterData() {
+      const keyword = document.getElementById('searchInput').value.toLowerCase();
+      const selectedBulanTahun = document.getElementById('filterKategori').value;
+
+      filteredData = globalRawData.filter(row => {
+        const matchKeyword = (row.id && row.id.toLowerCase().includes(keyword)) ||
+                             (row.nama && row.nama.toLowerCase().includes(keyword)) ||
+                             (row.isi && row.isi.toLowerCase().includes(keyword));
+        
+        const matchBulan = selectedBulanTahun === "" || row.bulanTahun === selectedBulanTahun;
+        return matchKeyword && matchBulan;
+      });
+
+      currentPage = 1;
+      renderTable();
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById('table-body');
+      
+      if (filteredData.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-slate-400 font-medium">Tidak ada data arsip yang cocok.</td></tr>`;
+        document.getElementById('pageInfo').innerText = "Menampilkan 0 dari 0 data";
+        document.getElementById('pageNumberDisplay').innerText = "0 / 0";
+        document.getElementById('btnPrev').disabled = true;
+        document.getElementById('btnNext').disabled = true;
+        return;
+      }
+
+      const totalPages = Math.ceil(filteredData.length / rowsPerPage);
+      if (currentPage > totalPages) currentPage = totalPages;
+      if (currentPage < 1) currentPage = 1;
+
+      const start = (currentPage - 1) * rowsPerPage;
+      const end = start + rowsPerPage;
+      const paginatedItems = filteredData.slice(start, end);
+
+      let html = '';
+      paginatedItems.forEach((row) => {
+        let originalIndex = globalRawData.findIndex(item => item.id === row.id);
+        let tglStr = new Date(row.tanggalRaw).toLocaleDateString('id-ID', {day:'2-digit', month:'short', year:'numeric'});
+        
+        html += `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-3.5 px-5 border-b text-slate-600 font-medium">${tglStr}</td>
+            <td class="py-3.5 px-5 border-b font-bold text-slate-800">${row.id || '-'}</td>
+            <td class="py-3.5 px-5 border-b text-slate-600 font-medium">${row.nama || 'Anonim'}</td>
+            <td class="py-3.5 px-5 border-b"><span class="bg-indigo-50 text-indigo-700 border border-indigo-100 px-3 py-1 rounded-xl text-xs font-bold">${row.jenisAduan || '-'}</span></td>
+            <td class="py-3.5 px-5 border-b text-center no-print">
+              <button onclick="bukaModalDetail(${originalIndex})" class="bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 py-1.5 px-3.5 rounded-xl text-xs font-bold transition shadow-sm">Lihat Detail</button>
+            </td>
+          </tr>
+        `;
+      });
+      tbody.innerHTML = html;
+
+      document.getElementById('pageInfo').innerText = `Menampilkan ${start + 1} - ${Math.min(end, filteredData.length)} dari ${filteredData.length} data`;
+      document.getElementById('pageNumberDisplay').innerText = `${currentPage} / ${totalPages}`;
+      document.getElementById('btnPrev').disabled = currentPage === 1;
+      document.getElementById('btnNext').disabled = currentPage === totalPages;
+    }
+
+    function ubahHalaman(arah) {
+      currentPage += arah;
+      renderTable();
+    }
+
+    function bukaModalDetail(index) {
+      const data = globalRawData[index];
+      document.getElementById('det-id').innerText = data.id || '-';
+      document.getElementById('det-nama').innerText = data.nama || 'Anonim';
+      document.getElementById('det-tgl').innerText = new Date(data.tanggalRaw).toLocaleString('id-ID');
+      document.getElementById('det-jenis').innerText = data.jenisAduan || '-';
+      document.getElementById('det-hal').innerText = data.hal || '-';
+      document.getElementById('det-isi').innerText = data.isi || '-';
+      document.getElementById('det-jnsjawab').innerText = data.jenisJawaban || '-';
+      document.getElementById('det-jawaban').innerText = data.jawaban || '-';
+      document.getElementById('modal-detail').classList.remove('hidden');
+    }
+
+    function bukaModalGrafik() {
+      document.getElementById('modal-grafik').classList.remove('hidden');
+      if (!chartRendered && statsCache) {
+        new Chart(document.getElementById('chartBulanan'), {
+          type: 'bar',
+          data: { labels: Object.keys(statsCache.bulanan), datasets: [{ label: 'Jumlah', data: Object.values(statsCache.bulanan), backgroundColor: '#6366f1', borderRadius: 8 }] },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+        });
+        
+        new Chart(document.getElementById('chartTriwulan'), {
+          type: 'doughnut',
+          data: { labels: ['Q1', 'Q2', 'Q3', 'Q4'], datasets: [{ data: Object.values(statsCache.triwulan), backgroundColor: ['#6366f1', '#10b981', '#f59e0b', '#8b5cf6'], borderWidth: 0 }] },
+          options: { responsive: true, maintainAspectRatio: false }
+        });
+
+        new Chart(document.getElementById('chartKategori'), {
+          type: 'pie',
+          data: { labels: Object.keys(statsCache.kategori), datasets: [{ data: Object.values(statsCache.kategori), backgroundColor: ['#ec4899', '#8b5cf6', '#6366f1', '#10b981', '#f59e0b'], borderWidth: 0 }] },
+          options: { responsive: true, maintainAspectRatio: false }
+        });
+
+        new Chart(document.getElementById('chartTahunan'), {
+          type: 'line',
+          data: { labels: Object.keys(statsCache.tahunan), datasets: [{ label: 'Total', data: Object.values(statsCache.tahunan), borderColor: '#10b981', fill: true, backgroundColor: 'rgba(16, 185, 129, 0.08)', tension: 0.3 }] },
+          options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }, plugins: { legend: { display: false } } }
+        });
+
+        chartRendered = true;
+      }
+    }
+
+    function tutupModal(id) { document.getElementById(id).classList.add('hidden'); }
+  </script>
+</body>
+</html>

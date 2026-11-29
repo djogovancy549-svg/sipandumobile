@@ -1,0 +1,475 @@
+package com.example.ui.viewmodel
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.local.AppDatabase
+import com.example.data.local.ComplaintEntity
+import com.example.data.local.DiscussionEntity
+import com.example.data.model.ComplaintStatus
+import com.example.data.model.DashboardStats
+import com.example.data.model.HospitalCategory
+import com.example.data.model.PivotRow
+import com.example.data.model.UrgencyLevel
+import com.example.data.repository.ComplaintRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import kotlin.random.Random
+
+enum class AppScreen {
+    HOME,
+    CREATE_COMPLAINT,
+    TRACK_TICKET,
+    MY_COMPLAINTS,
+    DASHBOARD_EVALUASI,
+    HOSPITAL_INFO,
+    COMPLAINT_DETAIL
+}
+
+data class CreateFormState(
+    val title: String = "",
+    val category: String = HospitalCategory.PELAYANAN_MEDIS.displayName,
+    val location: String = "Poliklinik Rawat Jalan",
+    val urgency: String = UrgencyLevel.SEDANG.displayName,
+    val incidentDate: String = SimpleDateFormat("dd MMM yyyy", Locale("id", "ID")).format(Date()),
+    val incidentTime: String = SimpleDateFormat("HH:mm 'WIB'", Locale("id", "ID")).format(Date()),
+    val reporterName: String = "",
+    val reporterPhone: String = "",
+    val reporterEmail: String = "",
+    val medicalRecordNumber: String = "",
+    val isAnonymous: Boolean = false,
+    val description: String = "",
+    val evidenceNote: String = "Foto resep / kartu antrean",
+    val errors: Map<String, String> = emptyMap(),
+    val isSubmitting: Boolean = false,
+    val createdTicket: String? = null
+)
+
+class ComplaintViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repository: ComplaintRepository
+
+    init {
+        val database = AppDatabase.getDatabase(application, viewModelScope)
+        repository = ComplaintRepository(database.complaintDao())
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.ensureSeedData()
+        }
+    }
+
+    // Navigation Stack / Screen
+    private val _currentScreen = MutableStateFlow(AppScreen.HOME)
+    val currentScreen: StateFlow<AppScreen> = _currentScreen.asStateFlow()
+
+    private val screenHistory = mutableListOf<AppScreen>()
+
+    fun navigateTo(screen: AppScreen) {
+        if (_currentScreen.value != screen) {
+            screenHistory.add(_currentScreen.value)
+            _currentScreen.value = screen
+        }
+    }
+
+    fun navigateBack(): Boolean {
+        if (screenHistory.isNotEmpty()) {
+            _currentScreen.value = screenHistory.removeAt(screenHistory.size - 1)
+            return true
+        }
+        return false
+    }
+
+    // Complaints list
+    val allComplaints: StateFlow<List<ComplaintEntity>> = repository.allComplaints
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val archivedComplaints: StateFlow<List<ComplaintEntity>> = repository.archivedComplaints
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Filtering & Search
+    private val _searchFilter = MutableStateFlow("")
+    val searchFilter: StateFlow<String> = _searchFilter.asStateFlow()
+
+    private val _categoryFilter = MutableStateFlow<String?>(null)
+    val categoryFilter: StateFlow<String?> = _categoryFilter.asStateFlow()
+
+    private val _statusFilter = MutableStateFlow<String?>(null)
+    val statusFilter: StateFlow<String?> = _statusFilter.asStateFlow()
+
+    private val _bulanTahunFilter = MutableStateFlow<String?>(null)
+    val bulanTahunFilter: StateFlow<String?> = _bulanTahunFilter.asStateFlow()
+
+    private val _archiveTabFilter = MutableStateFlow("ALL") // "ALL", "ARCHIVE", "ACTIVE"
+    val archiveTabFilter: StateFlow<String> = _archiveTabFilter.asStateFlow()
+
+    val availableBulanTahunList: StateFlow<List<String>> = allComplaints.map { list ->
+        list.map { it.bulanTahun }.filter { it.isNotBlank() }.distinct()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private data class FilterState(
+        val search: String,
+        val category: String?,
+        val status: String?,
+        val bulanTahun: String?,
+        val tab: String
+    )
+
+    private val filterState = combine(
+        combine(_searchFilter, _categoryFilter) { s, c -> Pair(s, c) },
+        combine(_statusFilter, _bulanTahunFilter) { st, bt -> Pair(st, bt) },
+        _archiveTabFilter
+    ) { (s, c), (st, bt), tab ->
+        FilterState(s, c, st, bt, tab)
+    }
+
+    val filteredComplaints: StateFlow<List<ComplaintEntity>> = combine(
+        allComplaints,
+        filterState
+    ) { list, filter ->
+        list.filter { item ->
+            val matchesTab = when (filter.tab) {
+                "ARCHIVE" -> item.isArchived
+                "ACTIVE" -> !item.isArchived
+                else -> true
+            }
+
+            val matchesSearch = filter.search.isBlank() ||
+                item.ticketNumber.contains(filter.search, ignoreCase = true) ||
+                item.title.contains(filter.search, ignoreCase = true) ||
+                item.description.contains(filter.search, ignoreCase = true) ||
+                item.reporterName.contains(filter.search, ignoreCase = true) ||
+                item.category.contains(filter.search, ignoreCase = true)
+
+            val matchesCategory = filter.category == null || item.category == filter.category
+            val matchesStatus = filter.status == null || item.status.contains(filter.status, ignoreCase = true)
+            val matchesBulanTahun = filter.bulanTahun == null || item.bulanTahun == filter.bulanTahun
+
+            matchesTab && matchesSearch && matchesCategory && matchesStatus && matchesBulanTahun
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun setSearchFilter(query: String) { _searchFilter.value = query }
+    fun setCategoryFilter(category: String?) { _categoryFilter.value = if (_categoryFilter.value == category) null else category }
+    fun setStatusFilter(status: String?) { _statusFilter.value = if (_statusFilter.value == status) null else status }
+    fun setBulanTahunFilter(bt: String?) { _bulanTahunFilter.value = if (_bulanTahunFilter.value == bt) null else bt }
+    fun setArchiveTabFilter(tab: String) { _archiveTabFilter.value = tab }
+
+    // Dashboard Analytics & Stats (Matching getDashboardData() in Code.gs)
+    val dashboardStats: StateFlow<DashboardStats> = allComplaints.map { list ->
+        val bulanNama = listOf("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
+        val bulananMap = bulanNama.associateWith { 0 }.toMutableMap()
+        val triwulanMap = mutableMapOf("Q1" to 0, "Q2" to 0, "Q3" to 0, "Q4" to 0)
+        val tahunanMap = mutableMapOf<String, Int>()
+        val kategoriMap = mutableMapOf<String, Int>()
+
+        val cal = Calendar.getInstance()
+        list.forEach { item ->
+            cal.timeInMillis = item.tanggalRaw
+            val m = cal.get(Calendar.MONTH)
+            val y = cal.get(Calendar.YEAR).toString()
+
+            val bName = bulanNama.getOrElse(m) { "Jan" }
+            bulananMap[bName] = (bulananMap[bName] ?: 0) + 1
+
+            when (m) {
+                in 0..2 -> triwulanMap["Q1"] = (triwulanMap["Q1"] ?: 0) + 1
+                in 3..5 -> triwulanMap["Q2"] = (triwulanMap["Q2"] ?: 0) + 1
+                in 6..8 -> triwulanMap["Q3"] = (triwulanMap["Q3"] ?: 0) + 1
+                in 9..11 -> triwulanMap["Q4"] = (triwulanMap["Q4"] ?: 0) + 1
+            }
+
+            tahunanMap[y] = (tahunanMap[y] ?: 0) + 1
+            val kat = item.category.ifBlank { "Lainnya" }
+            kategoriMap[kat] = (kategoriMap[kat] ?: 0) + 1
+        }
+
+        val maxBulan = bulananMap.maxByOrNull { it.value }
+        val maxBulanStr = if (maxBulan != null && maxBulan.value > 0) "${maxBulan.key} (${maxBulan.value})" else "-"
+
+        val maxTriwulan = triwulanMap.maxByOrNull { it.value }
+        val maxTriwulanStr = if (maxTriwulan != null && maxTriwulan.value > 0) "${maxTriwulan.key} (${maxTriwulan.value})" else "-"
+
+        DashboardStats(
+            total = list.size,
+            bulanan = bulananMap,
+            triwulan = triwulanMap,
+            tahunan = tahunanMap,
+            kategori = kategoriMap,
+            bulanTertinggi = maxBulanStr,
+            triwulanTertinggi = maxTriwulanStr
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardStats())
+
+    // Pivot Table Matrix (Kategori x Q1..Q4)
+    val pivotTableData: StateFlow<Pair<List<PivotRow>, PivotRow>> = allComplaints.map { list ->
+        val cal = Calendar.getInstance()
+        val kategoriSet = list.map { it.category.ifBlank { "Lainnya" } }.distinct().sorted()
+
+        val rows = mutableListOf<PivotRow>()
+        var grandQ1 = 0
+        var grandQ2 = 0
+        var grandQ3 = 0
+        var grandQ4 = 0
+
+        kategoriSet.forEach { kat ->
+            var q1 = 0; var q2 = 0; var q3 = 0; var q4 = 0
+            list.filter { (it.category.ifBlank { "Lainnya" }) == kat }.forEach { item ->
+                cal.timeInMillis = item.tanggalRaw
+                when (cal.get(Calendar.MONTH)) {
+                    in 0..2 -> q1++
+                    in 3..5 -> q2++
+                    in 6..8 -> q3++
+                    in 9..11 -> q4++
+                }
+            }
+            val total = q1 + q2 + q3 + q4
+            grandQ1 += q1; grandQ2 += q2; grandQ3 += q3; grandQ4 += q4
+            rows.add(PivotRow(kat, q1, q2, q3, q4, total))
+        }
+
+        val grandTotal = grandQ1 + grandQ2 + grandQ3 + grandQ4
+        val grandRow = PivotRow("Total Keseluruhan", grandQ1, grandQ2, grandQ3, grandQ4, grandTotal)
+
+        Pair(rows, grandRow)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Pair(emptyList(), PivotRow("", 0, 0, 0, 0, 0)))
+
+    // Google Apps Script Connection URL
+    private val _appsScriptUrl = MutableStateFlow("https://script.google.com/macros/s/AKfycbyDemoRsudPengaduan/exec")
+    val appsScriptUrl: StateFlow<String> = _appsScriptUrl.asStateFlow()
+
+    fun setAppsScriptUrl(url: String) {
+        _appsScriptUrl.value = url
+    }
+
+    // Automation Runner
+    fun runAutomation(onComplete: (archivedCount: Int, deletedCount: Int) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val (archived, deleted) = repository.runAutomationTasks()
+            launch(Dispatchers.Main) {
+                onComplete(archived, deleted)
+            }
+        }
+    }
+
+    // Apps Script Sync
+    fun syncWithAppsScript(url: String, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = repository.syncWithAppsScript(url)
+            launch(Dispatchers.Main) {
+                result.fold(
+                    onSuccess = { count ->
+                        onResult(true, "Berhasil menyinkronkan $count data arsip dari Google Spreadsheet!")
+                    },
+                    onFailure = { err ->
+                        onResult(false, "Koneksi Google Apps Script gagal: ${err.message ?: "Periksa izin deployment Web App"}")
+                    }
+                )
+            }
+        }
+    }
+
+    // Ticket Selection & Tracking
+    private val _selectedTicketNumber = MutableStateFlow<String?>("RSUD-202611-0012")
+    val selectedTicketNumber: StateFlow<String?> = _selectedTicketNumber.asStateFlow()
+
+    private val _trackingInput = MutableStateFlow("")
+    val trackingInput: StateFlow<String> = _trackingInput.asStateFlow()
+
+    fun setTrackingInput(input: String) { _trackingInput.value = input }
+    fun selectTicket(ticket: String) {
+        _selectedTicketNumber.value = ticket
+        _trackingInput.value = ticket
+    }
+
+    val selectedComplaint: StateFlow<ComplaintEntity?> = _selectedTicketNumber
+        .flatMapLatest { ticket ->
+            if (ticket.isNullOrBlank()) flowOf(null)
+            else repository.getComplaintByTicket(ticket)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val selectedDiscussions: StateFlow<List<DiscussionEntity>> = _selectedTicketNumber
+        .flatMapLatest { ticket ->
+            if (ticket.isNullOrBlank()) flowOf(emptyList())
+            else repository.getDiscussions(ticket)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Chat
+    private val _chatMessageInput = MutableStateFlow("")
+    val chatMessageInput: StateFlow<String> = _chatMessageInput.asStateFlow()
+
+    fun setChatMessageInput(text: String) { _chatMessageInput.value = text }
+
+    fun sendDiscussionMessage(isStaff: Boolean = false) {
+        val ticket = _selectedTicketNumber.value ?: return
+        val message = _chatMessageInput.value.trim()
+        if (message.isBlank()) return
+
+        val complaint = selectedComplaint.value
+        val sender = if (isStaff) "Petugas UPM RSUD" else (complaint?.reporterName ?: "Pelapor")
+
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.sendDiscussionMessage(ticket, sender, isStaff, message)
+            _chatMessageInput.value = ""
+        }
+    }
+
+    // Create Form
+    private val _formState = MutableStateFlow(CreateFormState())
+    val formState: StateFlow<CreateFormState> = _formState.asStateFlow()
+
+    fun updateForm(
+        title: String? = null,
+        category: String? = null,
+        location: String? = null,
+        urgency: String? = null,
+        reporterName: String? = null,
+        reporterPhone: String? = null,
+        reporterEmail: String? = null,
+        medicalRecordNumber: String? = null,
+        isAnonymous: Boolean? = null,
+        description: String? = null,
+        evidenceNote: String? = null
+    ) {
+        _formState.value = _formState.value.copy(
+            title = title ?: _formState.value.title,
+            category = category ?: _formState.value.category,
+            location = location ?: _formState.value.location,
+            urgency = urgency ?: _formState.value.urgency,
+            reporterName = reporterName ?: _formState.value.reporterName,
+            reporterPhone = reporterPhone ?: _formState.value.reporterPhone,
+            reporterEmail = reporterEmail ?: _formState.value.reporterEmail,
+            medicalRecordNumber = medicalRecordNumber ?: _formState.value.medicalRecordNumber,
+            isAnonymous = isAnonymous ?: _formState.value.isAnonymous,
+            description = description ?: _formState.value.description,
+            evidenceNote = evidenceNote ?: _formState.value.evidenceNote,
+            errors = emptyMap()
+        )
+    }
+
+    fun submitComplaint(onSuccess: (String) -> Unit) {
+        val current = _formState.value
+        val errors = mutableMapOf<String, String>()
+
+        if (current.title.trim().isBlank()) {
+            errors["title"] = "Judul keluhan tidak boleh kosong"
+        }
+        if (current.description.trim().length < 15) {
+            errors["description"] = "Uraian kronologi minimal 15 karakter agar mudah ditindaklanjuti"
+        }
+        if (!current.isAnonymous && current.reporterName.trim().isBlank()) {
+            errors["reporterName"] = "Nama pelapor wajib diisi (atau aktifkan mode Anonim)"
+        }
+        if (current.reporterPhone.trim().isNotBlank() && current.reporterPhone.trim().length < 9) {
+            errors["reporterPhone"] = "Nomor kontak minimal 9 digit"
+        }
+
+        if (errors.isNotEmpty()) {
+            _formState.value = current.copy(errors = errors)
+            return
+        }
+
+        val datePrefix = SimpleDateFormat("yyyyMM", Locale.getDefault()).format(Date())
+        val randomSuffix = Random.nextInt(1000, 9999)
+        val generatedTicket = "RSUD-$datePrefix-$randomSuffix"
+
+        val effectiveName = if (current.isAnonymous) "Anonim (Masyarakat)" else current.reporterName.trim()
+
+        val bulanNama = listOf("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
+        val cal = Calendar.getInstance()
+        val currentBulanTahun = "${bulanNama[cal.get(Calendar.MONTH)]} ${cal.get(Calendar.YEAR)}"
+
+        val newComplaint = ComplaintEntity(
+            ticketNumber = generatedTicket,
+            reporterName = effectiveName,
+            category = current.category,
+            title = current.title.trim(),
+            description = current.description.trim(),
+            responseType = "",
+            officialResponse = "Aduan Anda telah berhasil terdaftar ke database sistem RSUD dan sedang dalam antrean verifikasi oleh petugas.",
+            timeStamp = System.currentTimeMillis(),
+            bulanTahun = currentBulanTahun,
+            isArchived = false,
+            location = current.location.trim(),
+            urgency = current.urgency,
+            incidentDate = current.incidentDate,
+            incidentTime = current.incidentTime,
+            reporterPhone = current.reporterPhone.trim(),
+            reporterEmail = current.reporterEmail.trim(),
+            medicalRecordNumber = current.medicalRecordNumber.trim(),
+            isAnonymous = current.isAnonymous,
+            evidenceNote = current.evidenceNote.trim(),
+            status = ComplaintStatus.MENUNGGU_VERIFIKASI.displayName,
+            assignedUnit = "Unit Pengaduan Masyarakat (UPM) RSUD",
+            createdAt = System.currentTimeMillis(),
+            updatedAt = System.currentTimeMillis()
+        )
+
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.insertComplaint(newComplaint)
+            repository.sendDiscussionMessage(
+                ticketNumber = generatedTicket,
+                senderName = "Sistem e-Pengaduan RSUD",
+                isHospitalStaff = true,
+                message = "Selamat datang di kanal tindak lanjut e-Pengaduan RSUD. Tiket Anda #$generatedTicket telah tercatat secara otomatis. Anda dapat berdiskusi langsung dengan tim rumah sakit melalui ruang obrolan ini."
+            )
+            _formState.value = CreateFormState(createdTicket = generatedTicket)
+            selectTicket(generatedTicket)
+            onSuccess(generatedTicket)
+        }
+    }
+
+    fun resetForm() { _formState.value = CreateFormState() }
+
+    fun submitSatisfactionSurvey(ticketNumber: String, rating: Int, review: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.submitSatisfactionReview(ticketNumber, rating, review)
+        }
+    }
+
+    // Admin Mode
+    private val _isAdminMode = MutableStateFlow(false)
+    val isAdminMode: StateFlow<Boolean> = _isAdminMode.asStateFlow()
+
+    fun toggleAdminMode() { _isAdminMode.value = !_isAdminMode.value }
+
+    fun updateComplaintByAdmin(
+        ticketNumber: String,
+        newStatus: String,
+        newUnit: String,
+        responseContent: String
+    ) {
+        val current = selectedComplaint.value ?: return
+        val updated = current.copy(
+            status = newStatus,
+            assignedUnit = newUnit,
+            officialResponse = responseContent,
+            responseType = "Selesai",
+            updatedAt = System.currentTimeMillis()
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.updateComplaint(updated)
+            if (responseContent.isNotBlank()) {
+                repository.sendDiscussionMessage(
+                    ticketNumber = ticketNumber,
+                    senderName = "Humas & Manajemen RSUD",
+                    isHospitalStaff = true,
+                    message = "[Tanggapan Resmi]: $responseContent"
+                )
+            }
+        }
+    }
+}

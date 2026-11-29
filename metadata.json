@@ -1,0 +1,6 @@
+{
+  "name": "e-Pengaduan RSUD",
+  "description": "Aplikasi Layanan Pengaduan Masyarakat RSUD resmi untuk menyampaikan saran, kritik, keluhan layanan medis dan fasilitas dengan pelacakan status tiket transparan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
