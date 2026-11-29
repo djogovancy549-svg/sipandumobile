@@ -30,6 +30,8 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NoteAdd
+import androidx.compose.material.icons.filled.PlayCircleFilled
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Speed
@@ -39,6 +41,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.local.ComplaintEntity
 import com.example.data.model.HospitalCategory
+import com.example.data.model.SipanduPresets
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.UrgencyBadge
 import com.example.ui.components.getCategoryIcon
@@ -73,6 +77,9 @@ fun HomeScreen(
     onNavigate: (AppScreen) -> Unit,
     onSelectComplaint: (String) -> Unit,
     onSelectCategory: (String) -> Unit,
+    isSyncingFeed: Boolean = false,
+    syncStatusMessage: String? = null,
+    onRefreshFeed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -276,6 +283,98 @@ fun HomeScreen(
                                     text = "Standar Pelayanan",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Video Panduan & Live Sheet Status Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SipanduPresets.VIDEO_PANDUAN_URL))
+                                context.startActivity(intent)
+                            }
+                            .testTag("action_video_panduan"),
+                        color = Color(0xFFE0F2FE),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PlayCircleFilled,
+                                contentDescription = null,
+                                tint = Color(0xFF0284C7),
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "Video Panduan",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF0369A1)
+                                )
+                                Text(
+                                    text = "Cara Buat Laporan",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF075985)
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(enabled = !isSyncingFeed) { onRefreshFeed() }
+                            .testTag("action_sync_sheet_home"),
+                        color = Color(0xFFECFDF5),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            if (isSyncingFeed) {
+                                CircularProgressIndicator(
+                                    color = Color(0xFF059669),
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "Sinkron Google Sheet",
+                                    tint = Color(0xFF059669),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "Google Sheet Live",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF065F46)
+                                )
+                                Text(
+                                    text = if (isSyncingFeed) "Menyinkronkan..." else (syncStatusMessage ?: "Ketuk muat ulang"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF047857),
+                                    maxLines = 1
                                 )
                             }
                         }

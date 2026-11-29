@@ -1,89 +1,412 @@
 package com.example.data.remote
 
 import com.example.data.local.ComplaintEntity
+import com.example.data.local.DiscussionEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
+data class SubmitComplaintResponse(
+    val status: String,
+    val message: String,
+    val aiReply: String? = null
+)
+
+data class FeedSyncResult(
+    val complaints: List<ComplaintEntity>,
+    val discussions: List<DiscussionEntity>
+)
+
 object AppsScriptClient {
+    const val DEFAULT_APPS_SCRIPT_URL =
+        "https://script.google.com/macros/s/AKfycbzrzPJj76qLWu3d_7nFrVIPpeRSe5NrAbxeTkQqskBzboKvLZqMoXbA_aZkxaEijGmY/exec"
+
     private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
 
+    private fun validateUrl(webAppUrl: String): String {
+        val cleanUrl = webAppUrl.trim().ifBlank { DEFAULT_APPS_SCRIPT_URL }
+        if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
+            throw IllegalArgumentException("URL harus diawali dengan https://")
+        }
+        return cleanUrl
+    }
+
+    private fun currentBulanTahun(): String {
+        val bulanNama = listOf("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
+        val cal = Calendar.getInstance()
+        return "${bulanNama[cal.get(Calendar.MONTH)]} ${cal.get(Calendar.YEAR)}"
+    }
+
+    internal fun mapSheetStatus(rawStatus: String): String {
+        val upper = rawStatus.trim().uppercase(Locale.getDefault())
+        return when {
+            upper.contains("SELESAI") -> "Selesai Ditindaklanjuti"
+            upper.contains("DITOLAK") -> "Tidak Memenuhi Kriteria"
+            upper.contains("MENUNGGU") -> "Menunggu Verifikasi"
+            upper.contains("PROSES") -> "Sedang Diproses"
+            rawStatus.isNotBlank() -> rawStatus.trim()
+            else -> "Sedang Diproses"
+        }
+    }
+
+    internal fun extractLocationAndMessage(rawPesan: String): Pair<String, String> {
+        val trimmed = rawPesan.trim()
+        val regex = Regex("""^\[Lokasi:\s*(.*?)\]\s*(.*)$""", RegexOption.DOT_MATCHES_ALL)
+        val match = regex.find(trimmed)
+        return if (match != null) {
+            val loc = match.groupValues[1].trim().ifBlank { "Tidak Disebutkan" }
+            val body = match.groupValues[2].trim().ifBlank { trimmed }
+            loc to body
+        } else {
+            "RSUD Aeramo" to trimmed
+        }
+    }
+
+    internal fun parseDiscussionsFromJawaban(ticketNumber: String, rawJawaban: String): List<DiscussionEntity> {
+        if (rawJawaban.isBlank()) return emptyList()
+        val processed = rawJawaban.replace("\\n\\n", "\n\n")
+        val chunks = processed.split("\n\n").map { it.trim() }.filter { it.isNotBlank() }
+        val regExp = Regex("""^\[(.*?)\]\s*(.*)$""", RegexOption.DOT_MATCHES_ALL)
+        val dateFormat = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
+        val baseTime = System.currentTimeMillis() - (chunks.size * 60_000L)
+
+        return chunks.mapIndexed { index, item ->
+            val match = regExp.find(item)
+            if (match != null) {
+                val dateLabel = match.groupValues[1].trim()
+                val rawBody = match.groupValues[2].split(" | IMG: ")[0].trim()
+                val parsedTs = runCatching {
+                    dateFormat.parse(dateLabel)?.time
+                }.getOrNull() ?: (baseTime + index * 60_000L)
+
+                DiscussionEntity(
+                    ticketNumber = ticketNumber,
+                    senderName = if (dateLabel.isNotBlank()) "Tanggapan RS ($dateLabel)" else "Petugas RSUD",
+                    isHospitalStaff = true,
+                    message = rawBody.ifBlank { item },
+                    timestamp = parsedTs
+                )
+            } else {
+                DiscussionEntity(
+                    ticketNumber = ticketNumber,
+                    senderName = "Tanggapan RSUD",
+                    isHospitalStaff = true,
+                    message = item.split(" | IMG: ")[0].trim(),
+                    timestamp = baseTime + index * 60_000L
+                )
+            }
+        }
+    }
+
+    suspend fun submitComplaint(
+        webAppUrl: String,
+        nama: String,
+        kategori: String,
+        ruangan: String,
+        detail: String
+    ): Result<SubmitComplaintResponse> = withContext(Dispatchers.IO) {
+        try {
+            val cleanUrl = validateUrl(webAppUrl)
+            val effectiveName = nama.trim().ifBlank { "Anonim" }
+            val effectiveCategory = kategori.trim().ifBlank { "Umum" }
+            val effectiveRoom = ruangan.trim().ifBlank { "Tidak Disebutkan" }
+            val formattedLaporan = "[Lokasi: $effectiveRoom]\n\n${detail.trim()}"
+
+            val formBody = FormBody.Builder()
+                .add("action", "submit")
+                .add("nama", effectiveName)
+                .add("kategori", effectiveCategory)
+                .add("laporan", formattedLaporan)
+                .add("pesan", formattedLaporan)
+                .build()
+
+            val request = Request.Builder()
+                .url(cleanUrl)
+                .post(formBody)
+                .header("Accept", "application/json")
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val finalHost = response.request.url.host
+                if (finalHost.contains("accounts.google.com", ignoreCase = true)) {
+                    return@withContext Result.failure(
+                        Exception("Web App Apps Script meminta login Google. Pastikan akses deployment diatur ke 'Anyone'.")
+                    )
+                }
+
+                if (!response.isSuccessful && response.code != 302) {
+                    return@withContext Result.failure(Exception("HTTP Error: ${response.code}"))
+                }
+
+                val responseBody = response.body?.string()?.trim() ?: ""
+                if (responseBody.isBlank()) {
+                    return@withContext Result.success(
+                        SubmitComplaintResponse(
+                            status = "success",
+                            message = "Laporan berhasil dikirim ke Google Sheet!"
+                        )
+                    )
+                }
+
+                return@withContext try {
+                    val json = JSONObject(responseBody)
+                    val status = json.optString("status", "")
+                    if (status.equals("success", ignoreCase = true) || json.optBoolean("success", false)) {
+                        val msg = json.optString("message", "Laporan berhasil dikirim ke Google Sheet!")
+                        val aiReply = json.optString("ai_reply", "").takeIf { it.isNotBlank() && it != "null" }
+                        Result.success(SubmitComplaintResponse("success", msg, aiReply))
+                    } else {
+                        val errMsg = json.optString("message", json.optString("error", "Gagal memproses data di server."))
+                        Result.failure(Exception(errMsg))
+                    }
+                } catch (_: Exception) {
+                    if (responseBody.contains("ServiceLogin", ignoreCase = true) ||
+                        responseBody.contains("Script function not found", ignoreCase = true)
+                    ) {
+                        Result.failure(Exception("Web App Apps Script mengembalikan halaman error/login."))
+                    } else {
+                        Result.success(
+                            SubmitComplaintResponse(
+                                status = "success",
+                                message = "Laporan berhasil dikirim ke Google Sheet!"
+                            )
+                        )
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun replyComplaint(
+        webAppUrl: String,
+        id: String,
+        pesan: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val cleanUrl = validateUrl(webAppUrl)
+            val formBody = FormBody.Builder()
+                .add("action", "reply")
+                .add("id", id.trim())
+                .add("pesan", pesan.trim())
+                .build()
+
+            val request = Request.Builder()
+                .url(cleanUrl)
+                .post(formBody)
+                .header("Accept", "application/json")
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val finalHost = response.request.url.host
+                if (finalHost.contains("accounts.google.com", ignoreCase = true)) {
+                    return@withContext Result.failure(
+                        Exception("Web App Apps Script meminta login Google. Pastikan akses deployment diatur ke 'Anyone'.")
+                    )
+                }
+
+                if (!response.isSuccessful && response.code != 302) {
+                    return@withContext Result.failure(Exception("HTTP Error: ${response.code}"))
+                }
+                val responseBody = response.body?.string()?.trim() ?: ""
+                if (responseBody.isNotBlank()) {
+                    try {
+                        val json = JSONObject(responseBody)
+                        val status = json.optString("status", "")
+                        if (status.equals("error", ignoreCase = true)) {
+                            val errMsg = json.optString("message", "Gagal mengirim balasan.")
+                            return@withContext Result.failure(Exception(errMsg))
+                        }
+                        val msg = json.optString("message", "")
+                        if (msg.isNotBlank()) return@withContext Result.success(msg)
+                    } catch (_: Exception) {
+                        if (responseBody.contains("ServiceLogin", ignoreCase = true)) {
+                            return@withContext Result.failure(Exception("Web App Apps Script meminta login Google."))
+                        }
+                    }
+                }
+                Result.success("Balasan berhasil dikirim ke Google Sheet!")
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchFeed(webAppUrl: String): Result<FeedSyncResult> = withContext(Dispatchers.IO) {
+        try {
+            val cleanUrl = validateUrl(webAppUrl)
+            val feedUrl = if (cleanUrl.contains("?")) "$cleanUrl&action=getFeed" else "$cleanUrl?action=getFeed"
+
+            val request = Request.Builder()
+                .url(feedUrl)
+                .get()
+                .header("Accept", "application/json")
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful && response.code != 302) {
+                    return@withContext Result.failure(Exception("HTTP Error: ${response.code}"))
+                }
+
+                val responseBody = response.body?.string() ?: ""
+                if (responseBody.isBlank()) {
+                    return@withContext Result.failure(Exception("Respons dari Google Apps Script kosong"))
+                }
+
+                val json = JSONObject(responseBody)
+                val statusStr = json.optString("status", "")
+                if (!statusStr.equals("success", ignoreCase = true)) {
+                    val errorMsg = json.optString("message", "Gagal memuat papan transparansi")
+                    return@withContext Result.failure(Exception(errorMsg))
+                }
+
+                val dataArray = json.optJSONArray("data") ?: return@withContext Result.success(
+                    FeedSyncResult(emptyList(), emptyList())
+                )
+
+                val complaints = mutableListOf<ComplaintEntity>()
+                val discussions = mutableListOf<DiscussionEntity>()
+                val bulanTahun = currentBulanTahun()
+                val now = System.currentTimeMillis()
+                val dateStr = SimpleDateFormat("dd MMM yyyy", Locale("id", "ID")).format(now)
+                val timeStr = SimpleDateFormat("HH:mm 'WIB'", Locale("id", "ID")).format(now)
+
+                for (i in 0 until dataArray.length()) {
+                    val item = dataArray.optJSONObject(i) ?: continue
+                    val rawId = item.optString("id", "").trim()
+                    val id = rawId.ifBlank { "SHEET-${i + 1}" }
+
+                    val rawNama = item.optString("nama", "").trim()
+                    val isAnon = rawNama.isBlank() || rawNama.equals("Anonim", ignoreCase = true)
+                    val nama = if (isAnon) "Anonim" else rawNama
+                    val kategori = item.optString("kategori", "Umum").trim().ifBlank { "Umum" }
+                    val rawPesan = item.optString("pesan", "").trim()
+                    val (location, cleanMessage) = extractLocationAndMessage(rawPesan)
+
+                    val firstLine = cleanMessage.lines().firstOrNull { it.isNotBlank() } ?: cleanMessage
+                    val title = if (firstLine.length > 72) firstLine.take(69) + "..." else firstLine.ifBlank { "Laporan $kategori" }
+
+                    val rawStatus = item.optString("status", "PROSES")
+                    val mappedStatus = mapSheetStatus(rawStatus)
+                    val rawJawaban = item.optString("jawaban", "")
+                        .replace("\\n\\n", "\n\n")
+                        .trim()
+
+                    val itemTimestamp = now - (i * 60_000L)
+                    complaints.add(
+                        ComplaintEntity(
+                            ticketNumber = id,
+                            reporterName = nama,
+                            category = kategori,
+                            title = title,
+                            description = cleanMessage.ifBlank { rawPesan },
+                            responseType = if (rawJawaban.isNotBlank()) "Tanggapan RS" else "",
+                            officialResponse = rawJawaban.ifBlank { "Laporan sudah masuk ke server Google Sheet dan sedang diproses oleh petugas." },
+                            timeStamp = itemTimestamp,
+                            bulanTahun = bulanTahun,
+                            isArchived = false,
+                            location = location,
+                            urgency = "Sedang (Kendala Layanan)",
+                            incidentDate = dateStr,
+                            incidentTime = timeStr,
+                            isAnonymous = isAnon,
+                            status = mappedStatus,
+                            assignedUnit = "Unit Pengaduan Masyarakat (UPM) RSUD",
+                            createdAt = itemTimestamp,
+                            updatedAt = itemTimestamp
+                        )
+                    )
+
+                    if (rawJawaban.isNotBlank()) {
+                        discussions.addAll(parseDiscussionsFromJawaban(id, rawJawaban))
+                    }
+                }
+
+                Result.success(FeedSyncResult(complaints, discussions))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun fetchDashboardData(webAppUrl: String): Result<List<ComplaintEntity>> = withContext(Dispatchers.IO) {
         try {
-            val cleanUrl = webAppUrl.trim()
-            if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
-                return@withContext Result.failure(IllegalArgumentException("URL harus diawali dengan https://"))
-            }
-
+            val cleanUrl = validateUrl(webAppUrl)
             val request = Request.Builder()
                 .url(cleanUrl)
                 .header("Accept", "application/json")
                 .build()
 
-            val response = client.newCall(request).execute()
-            if (!response.isSuccessful) {
-                return@withContext Result.failure(Exception("HTTP Error: ${response.code}"))
-            }
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    return@withContext Result.failure(Exception("HTTP Error: ${response.code}"))
+                }
 
-            val responseBody = response.body?.string() ?: ""
-            if (responseBody.isBlank()) {
-                return@withContext Result.failure(Exception("Respons dari Google Apps Script kosong"))
-            }
+                val responseBody = response.body?.string() ?: ""
+                if (responseBody.isBlank()) {
+                    return@withContext Result.failure(Exception("Respons dari Google Apps Script kosong"))
+                }
 
-            // Parse JSON response matching getDashboardData()
-            val json = JSONObject(responseBody)
-            val success = json.optBoolean("success", false)
-            if (!success) {
-                val errorMsg = json.optString("error", "Gagal memuat data dari spreadsheet")
-                return@withContext Result.failure(Exception(errorMsg))
-            }
+                val json = JSONObject(responseBody)
+                val success = json.optBoolean("success", false)
+                if (!success) {
+                    val errorMsg = json.optString("error", "Gagal memuat data dari spreadsheet")
+                    return@withContext Result.failure(Exception(errorMsg))
+                }
 
-            val tableArray = json.optJSONArray("tableData") ?: return@withContext Result.success(emptyList())
-            val list = mutableListOf<ComplaintEntity>()
+                val tableArray = json.optJSONArray("tableData") ?: return@withContext Result.success(emptyList())
+                val list = mutableListOf<ComplaintEntity>()
 
-            for (i in 0 until tableArray.length()) {
-                val item = tableArray.getJSONObject(i)
-                val id = item.optString("id", "")
-                if (id.isBlank()) continue
+                for (i in 0 until tableArray.length()) {
+                    val item = tableArray.getJSONObject(i)
+                    val id = item.optString("id", "")
+                    if (id.isBlank()) continue
 
-                val nama = item.optString("nama", "Anonim")
-                val jenisAduan = item.optString("jenisAduan", "Lainnya")
-                val hal = item.optString("hal", "")
-                val isi = item.optString("isi", "")
-                val jenisJawaban = item.optString("jenisJawaban", "")
-                val jawaban = item.optString("jawaban", "")
-                val bulanTahun = item.optString("bulanTahun", "")
-                val tanggalRaw = item.optLong("tanggalRaw", System.currentTimeMillis())
+                    val nama = item.optString("nama", "Anonim")
+                    val jenisAduan = item.optString("jenisAduan", "Lainnya")
+                    val hal = item.optString("hal", "")
+                    val isi = item.optString("isi", "")
+                    val jenisJawaban = item.optString("jenisJawaban", "")
+                    val jawaban = item.optString("jawaban", "")
+                    val bulanTahun = item.optString("bulanTahun", "")
+                    val tanggalRaw = item.optLong("tanggalRaw", System.currentTimeMillis())
 
-                list.add(
-                    ComplaintEntity(
-                        ticketNumber = id,
-                        reporterName = nama,
-                        category = jenisAduan,
-                        title = hal,
-                        description = isi,
-                        responseType = jenisJawaban,
-                        officialResponse = jawaban,
-                        timeStamp = tanggalRaw,
-                        bulanTahun = bulanTahun,
-                        isArchived = true, // Semua item dari Master_Arsip di Apps Script berstatus arsip
-                        status = if (jenisJawaban.isNotBlank()) "Selesai Ditindaklanjuti" else "Sedang Diproses",
-                        assignedUnit = "Unit Pengaduan Masyarakat (UPM) RSUD",
-                        createdAt = tanggalRaw,
-                        updatedAt = tanggalRaw
+                    list.add(
+                        ComplaintEntity(
+                            ticketNumber = id,
+                            reporterName = nama,
+                            category = jenisAduan,
+                            title = hal,
+                            description = isi,
+                            responseType = jenisJawaban,
+                            officialResponse = jawaban,
+                            timeStamp = tanggalRaw,
+                            bulanTahun = bulanTahun,
+                            isArchived = true,
+                            status = if (jenisJawaban.isNotBlank()) "Selesai Ditindaklanjuti" else "Sedang Diproses",
+                            assignedUnit = "Unit Pengaduan Masyarakat (UPM) RSUD",
+                            createdAt = tanggalRaw,
+                            updatedAt = tanggalRaw
+                        )
                     )
-                )
-            }
+                }
 
-            Result.success(list)
+                Result.success(list)
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }

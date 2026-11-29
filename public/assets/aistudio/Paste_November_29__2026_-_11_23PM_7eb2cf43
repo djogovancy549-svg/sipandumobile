@@ -1,0 +1,3178 @@
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:audioplayers/audioplayers.dart';
+import 'dart:async';
+import 'package:url_launcher/url_launcher.dart';
+
+void main() {
+  runApp(const AplikasiPengaduan());
+}
+
+class AplikasiPengaduan extends StatelessWidget {
+  const AplikasiPengaduan({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'SIPANDU - Kotak Saran Digital RS Aeramo',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        fontFamily: 'Plus Jakarta Sans',
+        primaryColor: const Color(0xFF0EA5E9),
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0EA5E9)),
+      ),
+      home: const LauncherScreen(),
+    );
+  }
+}
+
+// =====================================================================
+// HALAMAN 1: LAUNCHER SCREEN
+// =====================================================================
+class LauncherScreen extends StatefulWidget {
+  const LauncherScreen({super.key});
+
+  @override
+  State<LauncherScreen> createState() => _LauncherScreenState();
+}
+
+class _LauncherScreenState extends State<LauncherScreen> {
+  bool _isSplashVisible = true;
+  bool _isAgreed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds: 3800), () {
+      if (mounted) {
+        setState(() {
+          _isSplashVisible = false;
+        });
+      }
+    });
+  }
+
+  void _masukKeAplikasi() {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (context) => const HalamanUtama()),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Stack(
+        children: [
+          Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF0F172A), Color(0xFF1E3A8A)],
+              ),
+            ),
+          ),
+          AnimatedOpacity(
+            opacity: _isSplashVisible ? 0.0 : 1.0,
+            duration: const Duration(milliseconds: 1200),
+            child: Center(
+              child: SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                  child: Container(
+                    width: MediaQuery.of(context).size.width * 0.95,
+                    constraints: const BoxConstraints(maxWidth: 650),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 24, vertical: 32),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.05),
+                      borderRadius: BorderRadius.circular(40),
+                      border: Border.all(color: Colors.white.withOpacity(0.1)),
+                      boxShadow: const [
+                        BoxShadow(
+                            color: Colors.black45,
+                            blurRadius: 40,
+                            offset: Offset(0, 20))
+                      ],
+                    ),
+                    child: Column(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.all(Radius.circular(24)),
+                            boxShadow: [
+                              BoxShadow(
+                                  color: Colors.black26,
+                                  blurRadius: 20,
+                                  offset: Offset(0, 10))
+                            ],
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(16),
+                            child: Image.asset('assets/logo_siadu.png',
+                                width: 240, fit: BoxFit.contain),
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        const Text(
+                          'RS Aeramo berkomitmen mewujudkan transparansi dan akuntabilitas. Partisipasi Anda adalah kunci. Suara Anda, Prioritas Kami',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              color: Color(0xFF7DD3FC),
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 1.2,
+                              fontStyle: FontStyle.italic),
+                        ),
+                        const SizedBox(height: 24),
+                        Container(
+                          height: 180,
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withOpacity(0.3),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                                color:
+                                    const Color(0xFF0EA5E9).withOpacity(0.3)),
+                          ),
+                          child: RawScrollbar(
+                            thumbColor: const Color(0xFF0EA5E9),
+                            radius: const Radius.circular(10),
+                            thickness: 4,
+                            child: SingleChildScrollView(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.only(left: 8),
+                                    decoration: const BoxDecoration(
+                                        border: Border(
+                                            left: BorderSide(
+                                                color: Color(0xFF38BDF8),
+                                                width: 3))),
+                                    child: const Text('KOMITMEN DIGITAL',
+                                        style: TextStyle(
+                                            color: Color(0xFF38BDF8),
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.bold,
+                                            letterSpacing: 1)),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  _teksTos('1. Hakikat Sistem',
+                                      'Platform ini dirancang untuk mentransformasi standar pelayanan RS Aeramo menuju ekosistem yang transparan.'),
+                                  _teksTos('2. Pengguna Publik',
+                                      'Mohon sampaikan laporan dengan jujur, santun, dan menjunjung kebenaran demi kemajuan bersama.'),
+                                  _teksTos('3. Otoritas Layanan',
+                                      'Pengelola berhak meninjau laporan jika ditemukan penggunaan yang tidak selaras dengan visi pelayanan publik.',
+                                      isLast: true),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        Row(
+                          children: [
+                            Theme(
+                              data: ThemeData(
+                                  unselectedWidgetColor: Colors.white54),
+                              child: Checkbox(
+                                value: _isAgreed,
+                                activeColor: const Color(0xFF0EA5E9),
+                                onChanged: (bool? value) {
+                                  setState(() {
+                                    _isAgreed = value ?? false;
+                                  });
+                                },
+                              ),
+                            ),
+                            Expanded(
+                              child: GestureDetector(
+                                onTap: () {
+                                  setState(() {
+                                    _isAgreed = !_isAgreed;
+                                  });
+                                },
+                                child: const Text(
+                                    'SAYA SETUJU & SIAP BERSINERGI',
+                                    style: TextStyle(
+                                        color: Color(0xFFCBD5E1),
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 1)),
+                              ),
+                            )
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 55,
+                          child: ElevatedButton(
+                            onPressed: _isAgreed ? _masukKeAplikasi : null,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _isAgreed
+                                  ? const Color(0xFF0EA5E9)
+                                  : Colors.white,
+                              foregroundColor: _isAgreed
+                                  ? Colors.white
+                                  : const Color(0xFF0F172A),
+                              disabledBackgroundColor:
+                                  Colors.white.withOpacity(0.2),
+                              disabledForegroundColor: Colors.white54,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16)),
+                              elevation: _isAgreed ? 15 : 0,
+                              shadowColor:
+                                  const Color(0xFF0EA5E9).withOpacity(0.5),
+                            ),
+                            child: const Text('MASUK KE LAYANAN',
+                                style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 1.5)),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        const Text('OFFICIAL GATEWAY • RS AERAMO',
+                            style: TextStyle(
+                                color: Colors.white24,
+                                fontSize: 9,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 3)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (_isSplashVisible)
+            AnimatedOpacity(
+              opacity: _isSplashVisible ? 1.0 : 0.0,
+              duration: const Duration(milliseconds: 1000),
+              curve: Curves.easeInOut,
+              child: Container(
+                width: double.infinity,
+                height: double.infinity,
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topRight,
+                    end: Alignment.bottomLeft,
+                    colors: [
+                      Color(0xFF0B1120),
+                      Color(0xFF0F172A),
+                      Color(0xFF0369A1)
+                    ],
+                  ),
+                ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Positioned(
+                        top: -100,
+                        left: -100,
+                        child: Container(
+                          width: 300,
+                          height: 300,
+                          decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: const Color(0xFF0EA5E9).withOpacity(0.15),
+                              boxShadow: [
+                                BoxShadow(
+                                    color: const Color(0xFF0EA5E9)
+                                        .withOpacity(0.2),
+                                    blurRadius: 100,
+                                    spreadRadius: 50)
+                              ]),
+                        )),
+                    Positioned(
+                        bottom: -150,
+                        right: -50,
+                        child: Container(
+                          width: 400,
+                          height: 400,
+                          decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: const Color(0xFF38BDF8).withOpacity(0.1),
+                              boxShadow: [
+                                BoxShadow(
+                                    color: const Color(0xFF38BDF8)
+                                        .withOpacity(0.15),
+                                    blurRadius: 120,
+                                    spreadRadius: 60)
+                              ]),
+                        )),
+                    Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        TweenAnimationBuilder<double>(
+                          tween: Tween<double>(begin: 0.3, end: 1.0),
+                          duration: const Duration(milliseconds: 1800),
+                          curve: Curves.elasticOut,
+                          builder: (context, scale, child) {
+                            return Transform.scale(scale: scale, child: child);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.all(20),
+                            decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(36),
+                                boxShadow: [
+                                  BoxShadow(
+                                      color: const Color(0xFF0EA5E9)
+                                          .withOpacity(0.6),
+                                      blurRadius: 60,
+                                      spreadRadius: 10,
+                                      offset: const Offset(0, 15)),
+                                  BoxShadow(
+                                      color: Colors.black.withOpacity(0.4),
+                                      blurRadius: 20,
+                                      offset: const Offset(0, 10)),
+                                ]),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(20),
+                              child: Image.asset('assets/logo_siadu.png',
+                                  width: 170, fit: BoxFit.contain),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 50),
+                        TweenAnimationBuilder<double>(
+                          tween: Tween<double>(begin: 0.0, end: 1.0),
+                          duration: const Duration(milliseconds: 1500),
+                          builder: (context, opacity, child) {
+                            return Opacity(opacity: opacity, child: child);
+                          },
+                          child: Column(
+                            children: [
+                              const Text('S I P A N D U',
+                                  style: TextStyle(
+                                      fontSize: 34,
+                                      fontWeight: FontWeight.w900,
+                                      color: Colors.white,
+                                      letterSpacing: 12,
+                                      shadows: [
+                                        Shadow(
+                                            color: Colors.black45,
+                                            blurRadius: 10,
+                                            offset: Offset(0, 4))
+                                      ])),
+                              const SizedBox(height: 16),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 20, vertical: 8),
+                                decoration: BoxDecoration(
+                                    color: Colors.white.withOpacity(0.1),
+                                    borderRadius: BorderRadius.circular(30),
+                                    border: Border.all(
+                                        color: Colors.white.withOpacity(0.2))),
+                                child: const Text('RS AERAMO',
+                                    style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w900,
+                                        color: Color(0xFF7DD3FC),
+                                        letterSpacing: 5)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    Positioned(
+                      bottom: 60,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween<double>(begin: 0.0, end: 1.0),
+                        duration: const Duration(milliseconds: 1000),
+                        builder: (context, opacity, child) {
+                          return Opacity(opacity: opacity, child: child);
+                        },
+                        child: Column(
+                          children: [
+                            const SizedBox(
+                              width: 35,
+                              height: 35,
+                              child: CircularProgressIndicator(
+                                  color: Color(0xFF38BDF8), strokeWidth: 3.5),
+                            ),
+                            const SizedBox(height: 20),
+                            Text('Menyiapkan Sistem Cerdas...',
+                                style: TextStyle(
+                                    color: Colors.white.withOpacity(0.6),
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 1.5)),
+                          ],
+                        ),
+                      ),
+                    )
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _teksTos(String judul, String isi, {bool isLast = false}) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: isLast ? 0 : 16.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(judul,
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold)),
+          const SizedBox(height: 4),
+          Text(isi,
+              style: const TextStyle(
+                  color: Color(0xFFCBD5E1), fontSize: 11, height: 1.5),
+              textAlign: TextAlign.justify),
+        ],
+      ),
+    );
+  }
+}
+
+// =====================================================================
+// HALAMAN 2: HALAMAN UTAMA APLIKASI
+// =====================================================================
+class HalamanUtama extends StatefulWidget {
+  const HalamanUtama({super.key});
+
+  @override
+  State<HalamanUtama> createState() => _HalamanUtamaState();
+}
+
+class _HalamanUtamaState extends State<HalamanUtama> {
+  final TextEditingController _namaController = TextEditingController();
+  final TextEditingController _detailController = TextEditingController();
+  final ScrollController _scrollRuanganController = ScrollController();
+
+  // Kategori awal yang otomatis terpilih (dikembalikan ke Fasilitas Gedung agar tombol icon tidak error)
+      String? _kategoriTerpilih;
+
+  // Variabel untuk menyimpan ruangan
+  String? _ruanganTerpilih;
+
+  bool _isLoading = false;
+
+  final String urlAppsScript =
+      "https://script.google.com/macros/s/AKfycbzrzPJj76qLWu3d_7nFrVIPpeRSe5NrAbxeTkQqskBzboKvLZqMoXbA_aZkxaEijGmY/exec";
+
+  // ==========================================================
+  // DAFTAR RUANGAN RS
+  // ==========================================================
+  final List<String> _ruanganList = [
+    'IGD',
+    'Poliklinik Rawat Jalan',
+    'Klinik Fisioterapi',
+    'Apotek',
+    'Pendaftaran',
+    'Radiologi',
+    'Laboratorium',
+    'Bangsal Anggrek',
+    'Bangsal Cemara',
+    'Bangsal Flamboyan',
+    'Bangsal Asoka',
+    'Kamar bersalin',
+    'Ruangan Bayi',
+    'ICU'
+  ];
+
+  // ==========================================================
+  // TEMPLATE PINTASAN MASALAH (Dikelompokkan ke 3 Ikon Utama)
+  // ==========================================================
+  final Map<String, List<String>> _templateMasalah = {
+    'Fasilitas Gedung': [
+      'Ruangan kotor / kamar mandi bau / seprai tidak ganti',
+      'AC tidak dingin / terlalu dingin, lampu mati',
+      'Kebisingan dari pasien lain, TV, lorong',
+      'Makanan RS tidak enak / porsi kecil / telat datang',
+      'Parkir susah dan mahal, lift lama',
+      'Lainnya...'
+    ],
+    'Pelayanan': [
+      // Administrasi & Pendaftaran
+      'Antrian panjang di pendaftaran, kasir, farmasi',
+      'Sistem ruwet/ribet BPJS vs umum, syarat tidak jelas',
+      'Petugas kurang ramah / jutek / tidak informatif',
+      'Data pasien salah / kartu berulang kali diminta',
+      'Lama verifikasi BPJS dan sering ditolak',
+      // Dokter
+      'Dokter datang terlambat / tidak sesuai jadwal praktek',
+      'Dokter terburu-buru, kurang menjelaskan diagnosa & obat',
+      'Susah dapat info kondisi pasien dari dokter',
+      'Ganti-ganti dokter jaga, tidak ada kesinambungan',
+      'Kesalahan diagnosa atau tindakan medis',
+      // Perawat & Petugas
+      'Perawat lama respon saat pasien pencet bel',
+      'Sikap kurang empati / galak ke pasien & keluarga',
+      'Infus lepas/telat ganti tidak langsung ditangani',
+      'Kurang komunikasi saat ganti shift',
+      // Farmasi & Lab
+      'Obat kosong / disuruh beli di luar',
+      'Antrian farmasi lama banget 1-2 jam',
+      'Hasil lab/radiologi lama keluar',
+      'Biaya tidak transparan, ada biaya tersembunyi',
+      // Biaya & Klaim
+      'Tagihan membengkak tidak sesuai estimasi awal',
+      'Susah klaim asuransi/BPJS dipersulit',
+      'Perbedaan tarif antara yang dijelaskan awal vs di akhir',
+      // IGD
+      'Lama ditangani saat kondisi gawat di IGD',
+      'IGD penuh, pasien di lorong',
+      'Alat kurang lengkap / harus rujuk',
+      'Lainnya...'
+    ],
+    'Mobilisasi': [
+      'Respon Ambulans rujukan lama',
+      'Layanan Bahagia Kita kurang responsif',
+      'Driver tidak komunikatif / Ugal-ugalan',
+      'Lainnya...'
+    ],
+  };
+
+  Timer? _timerNotifikasi;
+
+  @override
+  void initState() {
+    super.initState();
+    _cekNotifikasiBaru();
+    _timerNotifikasi = Timer.periodic(const Duration(seconds: 30), (timer) {
+      _cekNotifikasiBaru();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timerNotifikasi?.cancel();
+    super.dispose();
+  }
+
+  void _tampilkanPanduanLengkap() {
+    showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (context) {
+          return DefaultTabController(
+            length: 2,
+            child: Container(
+              height: MediaQuery.of(context).size.height * 0.88,
+              decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius:
+                      BorderRadius.vertical(top: Radius.circular(30))),
+              child: Column(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.only(
+                        top: 16, bottom: 0, left: 24, right: 24),
+                    decoration: const BoxDecoration(
+                        color: Color(0xFFF0F9FF),
+                        borderRadius:
+                            BorderRadius.vertical(top: Radius.circular(30))),
+                    child: Column(
+                      children: [
+                        Container(
+                            width: 40,
+                            height: 5,
+                            decoration: BoxDecoration(
+                                color: Colors.blue.shade200,
+                                borderRadius: BorderRadius.circular(10))),
+                        const SizedBox(height: 20),
+                        const Text("Informasi SIPANDU",
+                            style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xFF1E293B))),
+                        const SizedBox(height: 16),
+                        TabBar(
+                          indicatorColor: const Color(0xFF0EA5E9),
+                          indicatorWeight: 3,
+                          labelColor: const Color(0xFF0EA5E9),
+                          unselectedLabelColor: Colors.grey.shade500,
+                          labelStyle: const TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 13),
+                          tabs: const [
+                            Tab(text: "Panduan Aplikasi"),
+                            Tab(text: "Tentang Kami")
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: TabBarView(
+                      children: [
+                        ListView(
+                          padding: const EdgeInsets.all(24),
+                          children: [
+                            _buildSectionTitle("Cara Mengirim Pengaduan"),
+                            _buildGuideItem("1. Identitas (Opsional)",
+                                "Anda boleh mengisi nama asli Anda agar petugas mudah mengenali, atau mengosongkannya jika ingin melapor secara anonim (identitas rahasia)."),
+                            _buildGuideItem("2. Pilih Kategori & Pintasan",
+                                "Tentukan apakah masalah berkaitan dengan Fasilitas Gedung, Mobilisasi (Ambulans), atau Pelayanan. Anda juga bisa menggunakan menu *dropdown* untuk memilih kalimat pintasan agar lebih cepat."),
+                            _buildGuideItem("3. Tulis Detail & Lokasi",
+                                "Sangat penting untuk menyebutkan LOKASI spesifik (misal: 'AC panas di Ruang Inap Anggrek Kamar 3') agar petugas teknis kami bisa langsung menuju lokasi tanpa harus kebingungan mencari-cari."),
+                            const SizedBox(height: 24),
+                            _buildSectionTitle("Arti Status Laporan"),
+                            _buildStatusItem("PROSES / MENUNGGU", Colors.orange,
+                                "Laporan Anda sudah masuk ke server secara aman dan sedang menunggu untuk dibaca serta ditindaklanjuti oleh petugas terkait."),
+                            _buildStatusItem("SELESAI", Colors.green,
+                                "Masalah telah diperbaiki atau keluhan telah dijawab dengan tuntas oleh pihak RS."),
+                            _buildStatusItem("DITOLAK", Colors.red,
+                                "Laporan dianggap spam, menggunakan kata-kata kasar, atau tidak berkaitan dengan layanan rumah sakit."),
+                            const SizedBox(height: 24),
+                            _buildSectionTitle("Fitur Interaktif & Balasan"),
+                            _buildGuideItem("Navigasi & Peta Gedung",
+                                "Gunakan tombol Peta di halaman utama untuk mengetahui letak ruangan dan mencari poli atau kamar rawat inap dengan mudah."),
+                            _buildGuideItem("Notifikasi Otomatis",
+                                "Biarkan aplikasi ini terbuka. Jika petugas menjawab laporan Anda, HP Anda akan otomatis berbunyi 'Ting!' dan memunculkan pop-up pemberitahuan."),
+                            _buildGuideItem("Tanggapan Balik",
+                                "Merasa jawaban petugas kurang memuaskan atau masalah belum sepenuhnya selesai? Buka 'Papan Transparansi', cari laporan Anda, lalu tekan tombol 'Tanggapi Balasan Ini' untuk membalas pesan petugas secara langsung."),
+                            const SizedBox(height: 30),
+                          ],
+                        ),
+                        ListView(
+                          padding: const EdgeInsets.all(24),
+                          children: [
+                            Center(
+                              child: Container(
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(24),
+                                    boxShadow: [
+                                      BoxShadow(
+                                          color: Colors.black.withOpacity(0.05),
+                                          blurRadius: 20)
+                                    ]),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(16),
+                                  child: Image.asset('assets/logo_siadu.png',
+                                      width: 140),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+                            const Text("SIPANDU - RS Aeramo",
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w900,
+                                    color: Color(0xFF1E293B))),
+                            const SizedBox(height: 4),
+                            const Text(
+                                "Sistem Informasi Pengaduan & Saran\nVersi 2.0.0",
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.grey,
+                                    fontWeight: FontWeight.bold,
+                                    height: 1.5)),
+                            const SizedBox(height: 32),
+                            _buildSectionTitle("Visi & Misi"),
+                            const Text(
+                                "Kami percaya bahwa pelayanan publik yang unggul lahir dari transparansi dan kesediaan untuk mendengar. SIPANDU hadir sebagai jembatan komunikasi digital yang memutus birokrasi rumit, memungkinkan setiap pasien atau pengunjung RS Aeramo untuk menyampaikan suara mereka secara langsung dan cepat kepada jajaran manajemen.",
+                                style: TextStyle(
+                                    color: Colors.black87,
+                                    height: 1.6,
+                                    fontSize: 12),
+                                textAlign: TextAlign.justify),
+                            const SizedBox(height: 24),
+                            _buildSectionTitle("Komitmen Privasi"),
+                            const Text(
+                                "Hak privasi Anda sangat kami hargai. Laporan yang dikirim secara anonim (tanpa nama) tidak akan dilacak. Namun, kami memohon kebijaksanaan Anda untuk menggunakan platform ini dengan penuh tanggung jawab, tanpa ujaran kebencian, kata kotor, atau laporan palsu demi kebaikan bersama.",
+                                style: TextStyle(
+                                    color: Colors.black87,
+                                    height: 1.6,
+                                    fontSize: 12),
+                                textAlign: TextAlign.justify),
+                            const SizedBox(height: 32),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(vertical: 20),
+                              decoration: BoxDecoration(
+                                  color: const Color(0xFFF8FAFC),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border:
+                                      Border.all(color: Colors.blue.shade50)),
+                              child: const Column(
+                                children: [
+                                  Text("Platform Resmi Dikembangkan Oleh",
+                                      style: TextStyle(
+                                          fontSize: 10,
+                                          color: Colors.grey,
+                                          fontWeight: FontWeight.bold,
+                                          letterSpacing: 1)),
+                                  SizedBox(height: 6),
+                                  Text("Management RS Aeramo",
+                                      style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w900,
+                                          color: Color(0xFF0EA5E9))),
+                                  SizedBox(height: 8),
+                                  Text("© 2026 Hak Cipta Dilindungi-CVEBI",
+                                      style: TextStyle(
+                                          fontSize: 10, color: Colors.grey)),
+                                ],
+                              ),
+                            )
+                          ],
+                        )
+                      ],
+                    ),
+                  )
+                ],
+              ),
+            ),
+          );
+        });
+  }
+
+  Widget _buildSectionTitle(String title) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Row(
+        children: [
+          Container(
+              width: 4,
+              height: 16,
+              decoration: BoxDecoration(
+                  color: const Color(0xFF0EA5E9),
+                  borderRadius: BorderRadius.circular(4))),
+          const SizedBox(width: 10),
+          Text(title,
+              style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
+                  color: Color(0xFF1E293B))),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGuideItem(String title, String desc) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20, left: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title,
+              style: const TextStyle(
+                  fontWeight: FontWeight.w900,
+                  color: Color(0xFF0369A1),
+                  fontSize: 13)),
+          const SizedBox(height: 6),
+          Text(desc,
+              style: const TextStyle(
+                  color: Colors.black87, fontSize: 12, height: 1.5),
+              textAlign: TextAlign.justify),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatusItem(String label, Color color, String desc) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16, left: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            margin: const EdgeInsets.only(top: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+                color: color.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: color.withOpacity(0.3))),
+            child: Text(label,
+                style: TextStyle(
+                    fontSize: 9,
+                    fontWeight: FontWeight.w900,
+                    color: color,
+                    letterSpacing: 0.5)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+              child: Text(desc,
+                  style: const TextStyle(
+                      color: Colors.black87, fontSize: 12, height: 1.4))),
+        ],
+      ),
+    );
+  }
+
+  void _konfirmasiKeluar() {
+    showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20)),
+              title: const Row(
+                children: [
+                  Icon(Icons.logout, color: Colors.redAccent),
+                  SizedBox(width: 8),
+                  Text("Keluar Layanan?"),
+                ],
+              ),
+              content: const Text(
+                  "Anda akan kembali ke halaman awal. Laporan yang belum terkirim akan terhapus.",
+                  style: TextStyle(height: 1.5)),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text("Batal",
+                        style: TextStyle(
+                            color: Colors.grey, fontWeight: FontWeight.bold))),
+                ElevatedButton(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    Navigator.of(context).pushReplacement(MaterialPageRoute(
+                        builder: (context) => const LauncherScreen()));
+                  },
+                  style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.redAccent,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10))),
+                  child: const Text("Ya, Keluar",
+                      style: TextStyle(
+                          color: Colors.white, fontWeight: FontWeight.bold)),
+                ),
+              ],
+            ));
+  }
+
+  Future<void> _cekNotifikasiBaru() async {
+    try {
+      final response =
+          await http.get(Uri.parse("$urlAppsScript?action=getFeed"));
+      if (response.statusCode == 200 || response.statusCode == 302) {
+        final decodedData = json.decode(response.body);
+        if (decodedData['status'] == 'success') {
+          List dataFeed =
+              decodedData['data'] != null ? List.from(decodedData['data']) : [];
+          int jumlahDirespon = dataFeed
+              .where(
+                  (item) => item['status'].toString().toUpperCase() != 'PROSES')
+              .length;
+          SharedPreferences prefs = await SharedPreferences.getInstance();
+          int savedCount = prefs.getInt('jumlah_respon_tersimpan') ?? 0;
+
+          if (jumlahDirespon > savedCount) {
+            await prefs.setInt('jumlah_respon_tersimpan', jumlahDirespon);
+            final player = AudioPlayer();
+            await player.play(UrlSource(
+                'https://codeskulptor-demos.commondatastorage.googleapis.com/descent/gotitem.mp3'));
+            if (mounted) _tampilkanPopUpNotifikasi(jumlahDirespon - savedCount);
+          } else if (savedCount == 0) {
+            await prefs.setInt('jumlah_respon_tersimpan', jumlahDirespon);
+          }
+        }
+      }
+    } catch (e) {
+      //abaikan saja}
+    }
+  }
+
+  void _tampilkanPopUpNotifikasi(int jumlahBaru) {
+    showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24)),
+              contentPadding: const EdgeInsets.all(24),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                        color: Colors.orange.shade50, shape: BoxShape.circle),
+                    child: const Icon(Icons.notifications_active_rounded,
+                        color: Colors.orange, size: 40),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text("Pemberitahuan Baru!",
+                      style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w900,
+                          color: Color(0xFF1E293B))),
+                  const SizedBox(height: 8),
+                  Text(
+                      "Ada $jumlahBaru tanggapan/pembaruan status terbaru dari RS di Papan Transparansi.",
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          fontSize: 13, color: Colors.black54, height: 1.5)),
+                  const SizedBox(height: 24),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 45,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        lihatStatusLaporan();
+                      },
+                      style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF0EA5E9),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                          elevation: 0),
+                      child: const Text("Lihat Sekarang",
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text("Nanti Saja",
+                          style: TextStyle(
+                              color: Colors.grey, fontWeight: FontWeight.bold)))
+                ],
+              ),
+            ));
+  }
+
+  Future<void> kirimLaporan() async {
+    if (_detailController.text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text("Pesan/Detail laporan tidak boleh kosong!")));
+      return;
+    }
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      final response = await http.post(
+        Uri.parse(urlAppsScript),
+        body: {
+          "action": "submit",
+          "nama":
+              _namaController.text.isNotEmpty ? _namaController.text : "Anonim",
+                    "kategori": _kategoriTerpilih ?? 'Umum',
+          // Ini baris yang menggunakan _ruanganTerpilih (Warning 1 akan hilang)
+          "laporan":
+              "[Lokasi: ${_ruanganTerpilih ?? 'Tidak Disebutkan'}]\n\n${_detailController.text}",
+          "pesan":
+              "[Lokasi: ${_ruanganTerpilih ?? 'Tidak Disebutkan'}]\n\n${_detailController.text}",
+        },
+      );
+      setState(() {
+        _isLoading = false;
+      });
+      if (response.statusCode == 302 || response.statusCode == 200) {
+        try {
+          final decodedData = json.decode(response.body);
+          if (decodedData['status'] == 'success') {
+            _tampilkanSukses(
+                decodedData['message'] ?? 'Berhasil!', decodedData['ai_reply']);
+            _namaController.clear();
+            _detailController.clear();
+            setState(() {
+              _kategoriTerpilih =
+                  '1. Pelayanan Administrasi & Pendaftaran'; // <--- Ubah jadi ini
+              _ruanganTerpilih =
+                  null; // <--- Tambahkan ini agar ruangan ikut ter-reset
+            });
+          } else {
+            _tampilkanError(decodedData['message'] ?? 'Gagal memproses data.');
+          }
+        } catch (e) {
+          _tampilkanSukses("Laporan berhasil dikirim!", null);
+          _namaController.clear();
+          _detailController.clear();
+        }
+      }
+    } catch (e) {
+      setState(() {
+        _isLoading = false;
+      });
+      _tampilkanError("Terjadi kesalahan jaringan.");
+    }
+  }
+
+  // ignore: unused_element
+  Future<void> _kirimTanggapanBalik(
+      String laporanAsli, String isiBalasan) async {
+    setState(() {
+      _isLoading = true;
+    });
+    try {
+      final response = await http.post(
+        Uri.parse(urlAppsScript),
+        body: {
+          "action": "submit",
+          "nama": _namaController.text.isNotEmpty
+              ? _namaController.text
+              : "Anonim (Penanggap)",
+          "kategori": "[TANGGAPAN BALIK]",
+          "laporan":
+              "Tanggapan untuk: \"$laporanAsli\"\n\nIsi Balasan: $isiBalasan",
+          "pesan":
+              "Tanggapan untuk: \"$laporanAsli\"\n\nIsi Balasan: $isiBalasan",
+        },
+      );
+      setState(() {
+        _isLoading = false;
+      });
+      if (response.statusCode == 302 || response.statusCode == 200) {
+        _tampilkanSukses("Tanggapan balik berhasil dikirim ke RS!", null);
+      }
+    } catch (e) {
+      setState(() {
+        _isLoading = false;
+      });
+      _tampilkanError("Terjadi kesalahan jaringan saat membalas.");
+    }
+  }
+
+  void _tampilkanSukses(String pesan, String? aiReply) {
+    showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20)),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.check_circle, color: Colors.green, size: 60),
+                  const SizedBox(height: 16),
+                  const Text("Terkirim!",
+                      style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF1E293B))),
+                  const SizedBox(height: 8),
+                  Text(pesan,
+                      textAlign: TextAlign.center,
+                      style:
+                          const TextStyle(fontSize: 13, color: Colors.black54)),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 45,
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(context),
+                      style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF0EA5E9),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                          elevation: 0),
+                      child: const Text("Tutup",
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold)),
+                    ),
+                  )
+                ],
+              ),
+            ));
+  }
+
+  void _tampilkanError(String pesan) {
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(pesan), backgroundColor: Colors.red));
+  }
+
+  Future<void> lihatStatusLaporan() async {
+    setState(() {
+      _isLoading = true;
+    });
+    try {
+      final response =
+          await http.get(Uri.parse("$urlAppsScript?action=getFeed"));
+      setState(() {
+        _isLoading = false;
+      });
+      if (response.statusCode == 200 || response.statusCode == 302) {
+        final decodedData = json.decode(response.body);
+        if (decodedData['status'] == 'success') {
+          List dataFeed =
+              decodedData['data'] != null ? List.from(decodedData['data']) : [];
+          if (mounted) _tampilkanPapanTransparansi(dataFeed);
+        } else {
+          _tampilkanError("Gagal: ${decodedData['message']}");
+        }
+      }
+    } catch (e) {
+      setState(() {
+        _isLoading = false;
+      });
+      _tampilkanError("Gagal membaca data dari server.");
+    }
+  }
+
+  Widget _buildRiwayat(String? rawString) {
+    if (rawString == null || rawString.trim().isEmpty) {
+      return const Text("Belum ada tanggapan.",
+          style: TextStyle(
+              fontStyle: FontStyle.italic, color: Colors.grey, fontSize: 12));
+    }
+    String processed = rawString.replaceAll(r'\n\n', '\n\n');
+    List<String> items = processed.split('\n\n');
+    List<Widget> widgets = [];
+    for (String item in items) {
+      if (item.trim().isEmpty) continue;
+      RegExp regExp = RegExp(r'^\[(.*?)\]\s*(.*)');
+      Match? match = regExp.firstMatch(item);
+      if (match != null) {
+        widgets.add(Container(
+            margin: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.grey.shade200)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  const Icon(Icons.calendar_today,
+                      size: 11, color: Color(0xFF0EA5E9)),
+                  const SizedBox(width: 6),
+                  Text(match.group(1) ?? '',
+                      style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF0EA5E9)))
+                ]),
+                const SizedBox(height: 6),
+                Text(match.group(2)?.split(' | IMG: ')[0] ?? '',
+                    style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.black87,
+                        height: 1.4,
+                        fontWeight: FontWeight.w500)),
+              ],
+            )));
+      } else {
+        widgets.add(Container(
+            margin: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.grey.shade200)),
+            child: Text(item,
+                style: const TextStyle(
+                    fontSize: 12,
+                    color: Colors.black87,
+                    fontWeight: FontWeight.w500))));
+      }
+    }
+    return Column(
+        crossAxisAlignment: CrossAxisAlignment.start, children: widgets);
+  }
+
+  Color _getStatusColor(String status) {
+    status = status.toUpperCase();
+    if (status.contains('MENUNGGU') || status.contains('PROSES')) {
+      return Colors.orange.shade700;
+    }
+    if (status.contains('SELESAI')) return Colors.green.shade600;
+    if (status.contains('DITOLAK')) return Colors.red.shade600;
+    return const Color(0xFF0EA5E9);
+  }
+
+  void _tampilkanPapanTransparansi(List dataFeed) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (BuildContext context) {
+          int? indexLaporanTerpilih;
+
+          final TextEditingController balasanController =
+              TextEditingController();
+          bool isSending = false;
+
+          return StatefulBuilder(
+            builder: (context, setStateLokal) {
+              bool isMobile = MediaQuery.of(context).size.width < 700;
+
+              // ==========================================
+              // WIDGET 1: DAFTAR KELUHAN (KIRI / UTAMA)
+              // ==========================================
+              Widget widgetDaftarKeluhan = Container(
+                width: isMobile
+                    ? double.infinity
+                    : (MediaQuery.of(context).size.width > 900
+                        ? 400
+                        : MediaQuery.of(context).size.width * 0.4),
+                color: const Color(0xFF111B21),
+                child: Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 15),
+                      color: const Color(0xFF202C33),
+                      child: Row(
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.arrow_back,
+                                color: Colors.white),
+                            onPressed: () => Navigator.pop(context),
+                          ),
+                          const SizedBox(width: 5),
+                          const Expanded(
+                            child: Text("Papan Transparansi",
+                                style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold)),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: dataFeed.isEmpty
+                          ? const Center(
+                              child: Text("Belum ada laporan.",
+                                  style: TextStyle(color: Colors.white)))
+                          : ListView.builder(
+                              itemCount: dataFeed.length,
+                              itemBuilder: (context, index) {
+                                var item = dataFeed[index];
+
+                                // === PENAMBAHAN NAMA PENGADU ===
+                                String rawNama = item['nama']?.toString() ?? "";
+                                String namaPengadu =
+                                    rawNama.trim().isEmpty ? "Anonim" : rawNama;
+
+                                String kategori =
+                                    item['kategori']?.toString() ?? "Umum";
+                                String keluhan =
+                                    item['pesan']?.toString() ?? "";
+                                String status =
+                                    item['status']?.toString() ?? "Menunggu";
+
+                                bool isSelected = (!isMobile &&
+                                    indexLaporanTerpilih == index);
+
+                                return InkWell(
+                                  onTap: () {
+                                    setStateLokal(() {
+                                      indexLaporanTerpilih = index;
+                                    });
+                                  },
+                                  child: Container(
+                                    color: isSelected
+                                        ? const Color(0xFF2A3942)
+                                        : Colors.transparent,
+                                    padding: const EdgeInsets.all(15),
+                                    child: Row(
+                                      children: [
+                                        CircleAvatar(
+                                          backgroundColor:
+                                              _getStatusColor(status),
+                                          child: const Icon(Icons.person,
+                                              color: Colors
+                                                  .white), // Ganti Icon Person
+                                        ),
+                                        const SizedBox(width: 15),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              // Baris Atas: NAMA PENGADU dan LABEL KATEGORI
+                                              Row(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment
+                                                        .spaceBetween,
+                                                children: [
+                                                  Expanded(
+                                                    child: Text(namaPengadu,
+                                                        style: const TextStyle(
+                                                            color: Colors.white,
+                                                            fontSize: 16,
+                                                            fontWeight:
+                                                                FontWeight
+                                                                    .bold),
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis),
+                                                  ),
+                                                  Container(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 3),
+                                                    decoration: BoxDecoration(
+                                                        color: const Color(
+                                                            0xFF202C33),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(5)),
+                                                    child: Text(kategori,
+                                                        style: const TextStyle(
+                                                            color:
+                                                                Colors.white54,
+                                                            fontSize: 10)),
+                                                  )
+                                                ],
+                                              ),
+                                              const SizedBox(height: 4),
+                                              // Baris Bawah: ISI KELUHAN
+                                              Text(keluhan,
+                                                  style: const TextStyle(
+                                                      color: Colors.white54,
+                                                      fontSize: 13),
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis),
+                                            ],
+                                          ),
+                                        )
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              );
+
+              // ==========================================
+              // WIDGET 2: DETAIL RESPONS (KANAN / LAYAR KEDUA)
+              // ==========================================
+              Widget widgetDetailRespons = Container(
+                color: const Color(0xFF222E35),
+                child: indexLaporanTerpilih == null
+                    ? const Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.computer,
+                                size: 100, color: Colors.white24),
+                            SizedBox(height: 30),
+                            Text("Transparansi RS Aeramo",
+                                style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.bold)),
+                            SizedBox(height: 15),
+                            Text(
+                                "Pilih salah satu laporan di sebelah kiri untuk membaca \ndetail keluhan dan respons resmi rumah sakit.",
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                    color: Colors.white54, fontSize: 14)),
+                          ],
+                        ),
+                      )
+                    : Builder(builder: (context) {
+                        var itemTerpilih = dataFeed[indexLaporanTerpilih!];
+
+                        // === PENAMBAHAN NAMA DI DETAIL KANAN ===
+                        String rawDetailNama =
+                            itemTerpilih['nama']?.toString() ?? "";
+                        String detailNama = rawDetailNama.trim().isEmpty
+                            ? "Anonim"
+                            : rawDetailNama;
+
+                        String detailKategori =
+                            itemTerpilih['kategori']?.toString() ?? "";
+                        String detailKeluhan =
+                            itemTerpilih['pesan']?.toString() ?? "";
+                        String detailRespons =
+                            itemTerpilih['jawaban']?.toString() ?? "";
+
+                        return Column(
+                          children: [
+                            // HEADER ATAS ALA WHATSAPP
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 15),
+                              color: const Color(0xFF202C33),
+                              child: Row(
+                                children: [
+                                  if (isMobile)
+                                    IconButton(
+                                      icon: const Icon(Icons.arrow_back,
+                                          color: Colors.white),
+                                      onPressed: () {
+                                        setStateLokal(() {
+                                          indexLaporanTerpilih = null;
+                                        });
+                                      },
+                                    ),
+                                  CircleAvatar(
+                                    radius: 20,
+                                    backgroundColor: Colors.grey[700],
+                                    child: const Icon(Icons.person,
+                                        color: Colors.white),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(detailNama,
+                                            style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 16,
+                                                fontWeight: FontWeight.bold)),
+                                        Text("Kategori: $detailKategori",
+                                            style: const TextStyle(
+                                                color: Colors.white54,
+                                                fontSize: 12)),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsets.all(30),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text("Keluhan dari $detailNama:",
+                                        style: const TextStyle(
+                                            color: Colors.white54,
+                                            fontSize: 14)),
+                                    const SizedBox(height: 5),
+                                    Text(detailKeluhan,
+                                        style: const TextStyle(
+                                            color: Colors.white, fontSize: 18)),
+                                    const SizedBox(height: 40),
+                                    const Text("Respons RS:",
+                                        style: TextStyle(
+                                            color: Colors.white54,
+                                            fontSize: 14)),
+                                    const SizedBox(height: 10),
+                                    Container(
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.all(20),
+                                      decoration: BoxDecoration(
+                                          color: const Color(0xFF0C1317),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                          border: Border.all(
+                                              color: const Color(0xFF222D34))),
+                                      child: _buildRiwayat(detailRespons),
+                                    )
+                                  ],
+                                ),
+                              ),
+                            ),
+
+                            // ==========================================
+                            // AREA BAWAH: KOLOM KETIK BALASAN
+                            // ==========================================
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 10),
+                              color: const Color(0xFF202C33),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: TextField(
+                                      controller: balasanController,
+                                      style:
+                                          const TextStyle(color: Colors.white),
+                                      decoration: InputDecoration(
+                                        hintText:
+                                            "Ketik tanggapan balasan Anda...",
+                                        hintStyle: const TextStyle(
+                                            color: Colors.white54),
+                                        filled: true,
+                                        fillColor: const Color(0xFF2A3942),
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                                horizontal: 20, vertical: 12),
+                                        border: OutlineInputBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(30),
+                                          borderSide: BorderSide.none,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  CircleAvatar(
+                                    radius: 22,
+                                    backgroundColor: const Color(0xFF00A884),
+                                    child: isSending
+                                        ? const Padding(
+                                            padding: EdgeInsets.all(12.0),
+                                            child: CircularProgressIndicator(
+                                                color: Colors.white,
+                                                strokeWidth: 2),
+                                          )
+                                        : IconButton(
+                                            icon: const Icon(Icons.send,
+                                                color: Colors.white, size: 20),
+                                            onPressed: () async {
+                                              if (balasanController.text
+                                                  .trim()
+                                                  .isEmpty) return;
+
+                                              setStateLokal(() {
+                                                isSending = true;
+                                              });
+
+                                              try {
+                                                var response = await http.post(
+                                                    Uri.parse(urlAppsScript),
+                                                    body: {
+                                                      'action': 'reply',
+                                                      'id': itemTerpilih['id']
+                                                          .toString(),
+                                                      'pesan': balasanController
+                                                          .text
+                                                          .trim(),
+                                                    });
+
+                                                if (response.statusCode ==
+                                                    200) {
+                                                  balasanController.clear();
+                                                  // ignore: use_build_context_synchronously
+                                                  ScaffoldMessenger.of(context)
+                                                      .showSnackBar(
+                                                    const SnackBar(
+                                                        content: Text(
+                                                            '✅ Balasan terkirim! Silakan Muat Ulang Papan Transparansi.')),
+                                                  );
+                                                } else {
+                                                  throw Exception(
+                                                      'Gagal menghubungi server.');
+                                                }
+                                              } catch (e) {
+                                                // ignore: use_build_context_synchronously
+                                                ScaffoldMessenger.of(context)
+                                                    .showSnackBar(
+                                                  SnackBar(
+                                                      content:
+                                                          Text('❌ Error: $e')),
+                                                );
+                                              } finally {
+                                                setStateLokal(() {
+                                                  isSending = false;
+                                                });
+                                              }
+                                            },
+                                          ),
+                                  )
+                                ],
+                              ),
+                            )
+                          ],
+                        );
+                      }),
+              );
+
+              return Scaffold(
+                backgroundColor: const Color(0xFF0C1317),
+                body: isMobile
+                    ? (indexLaporanTerpilih == null
+                        ? widgetDaftarKeluhan
+                        : widgetDetailRespons)
+                    : Row(
+                        children: [
+                          widgetDaftarKeluhan,
+                          Container(width: 1, color: const Color(0xFF222D34)),
+                          Expanded(child: widgetDetailRespons),
+                        ],
+                      ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
+    Widget tombolKategori(String label, IconData icon, Color warna) {
+    bool isSelected = _kategoriTerpilih == label;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () {
+          setState(() {
+            _kategoriTerpilih = label;
+          });
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
+          margin: const EdgeInsets.symmetric(horizontal: 4),
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          decoration: BoxDecoration(
+            color: isSelected ? warna.withOpacity(0.35) : warna.withOpacity(0.15),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isSelected ? warna : Colors.grey.shade200,
+              width: isSelected ? 2 : 1.5,
+            ),
+            boxShadow: isSelected
+                ? [BoxShadow(color: warna.withOpacity(0.25), blurRadius: 12, offset: const Offset(0, 4))]
+                : [BoxShadow(color: Colors.grey.withOpacity(0.08), blurRadius: 6, offset: const Offset(0, 2))],
+          ),
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: isSelected ? warna.withOpacity(0.2) : warna.withOpacity(0.08),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 26, color: isSelected ? warna : warna.withOpacity(0.6)),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                label.replaceAll(' Gedung', ''),
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: isSelected ? FontWeight.w900 : FontWeight.w600,
+                  color: isSelected ? warna : Colors.grey.shade600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0.5,
+        title: const Text("Pengaduan Layanan",
+            style: TextStyle(
+                color: Color(0xFF1E293B),
+                fontWeight: FontWeight.bold,
+                fontSize: 16)),
+        centerTitle: true,
+        leading: IconButton(
+            icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                color: Color(0xFF1E293B), size: 20),
+            onPressed: _konfirmasiKeluar),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.info_outline_rounded,
+                color: Color(0xFF0EA5E9), size: 24),
+            onPressed: _tampilkanPanduanLengkap,
+          ),
+          IconButton(
+            icon: const Icon(Icons.power_settings_new_rounded,
+                color: Colors.redAccent, size: 24),
+            onPressed: _konfirmasiKeluar,
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      backgroundColor: const Color(0xFFF8FAFC),
+      body: Center(
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: double.infinity,
+                  constraints: const BoxConstraints(maxWidth: 600),
+                  padding: const EdgeInsets.all(32),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(32),
+                    boxShadow: [
+                      BoxShadow(
+                          color: Colors.black.withOpacity(0.03),
+                          blurRadius: 40,
+                          offset: const Offset(0, 15))
+                    ],
+                  ),
+                  child: Column(
+                    children: [
+                      Container(
+                        decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(16)),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: Image.asset('assets/logo_siadu.png',
+                              width: 250, fit: BoxFit.contain),
+                        ),
+                      ),
+                      const SizedBox(height: 32),
+
+                      const BannerAnimasiMedis(),
+
+                      TextField(
+                        controller: _namaController,
+                        style: const TextStyle(
+                            fontSize: 14, fontWeight: FontWeight.w600),
+                        decoration: InputDecoration(
+                          hintText: 'Nama Anda (Boleh Anonim)',
+                          filled: true,
+                          fillColor: const Color(0xFFF1F5F9),
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 20, vertical: 16),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: BorderSide.none),
+                          focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: const BorderSide(
+                                  color: Color(0xFF0EA5E9), width: 2)),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+
+                      // --- 3 TOMBOL IKON KATEGORI KEMBALI ---
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          tombolKategori('Fasilitas Gedung', Icons.domain_rounded, Colors.blue),
+                          tombolKategori('Mobilisasi', Icons.local_shipping_rounded, Colors.teal),
+                          tombolKategori('Pelayanan', Icons.support_agent_rounded, Colors.deepPurple),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+
+                      // --- KOTAK PINTASAN MASALAH ---
+                      if (_templateMasalah[_kategoriTerpilih] != null)
+                        Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(bottom: 16),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 6),
+                          decoration: BoxDecoration(
+                              color: const Color(0xFFF0F9FF),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                  color:
+                                      const Color(0xFF0EA5E9).withOpacity(0.5),
+                                  width: 1.5),
+                              boxShadow: [
+                                BoxShadow(
+                                    color: const Color(0xFF0EA5E9)
+                                        .withOpacity(0.1),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 4))
+                              ]),
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              isExpanded: true,
+                              dropdownColor: Colors.white,
+                              borderRadius: BorderRadius.circular(20),
+                              hint: const Row(children: [
+                                Icon(Icons.bolt_rounded,
+                                    color: Colors.orange, size: 20),
+                                SizedBox(width: 8),
+                                Text("Pilih Pintasan Masalah...",
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        color: Color(0xFF0369A1),
+                                        fontWeight: FontWeight.w800))
+                              ]),
+                              icon: const Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  color: Color(0xFF0EA5E9),
+                                  size: 28),
+                              items: _templateMasalah[_kategoriTerpilih]!
+                                  .map((String value) {
+                                return DropdownMenuItem<String>(
+                                    value: value,
+                                    child: Text(value,
+                                        style: const TextStyle(
+                                            fontSize: 13,
+                                            color: Color(0xFF1E293B),
+                                            fontWeight: FontWeight.w600)));
+                              }).toList(),
+                              onChanged: (String? newValue) {
+                                if (newValue != null &&
+                                    newValue != 'Lainnya...') {
+                                  // Otomatis gabungkan dengan nama ruangan jika sudah dipilih
+                                  String tambahan = _ruanganTerpilih != null
+                                      ? " di ruangan $_ruanganTerpilih"
+                                      : "";
+                                  String teksBaru = "$newValue$tambahan";
+
+                                  if (_detailController.text.isEmpty) {
+                                    _detailController.text = teksBaru;
+                                  } else {
+                                    _detailController.text =
+                                        "${_detailController.text}\n$teksBaru";
+                                  }
+                                  _detailController.selection =
+                                      TextSelection.fromPosition(TextPosition(
+                                          offset:
+                                              _detailController.text.length));
+                                }
+                              },
+                            ),
+                          ),
+                        ),
+
+                      // --- KOTAK PILIHAN RUANGAN ---
+                      DropdownButtonFormField<String>(
+                        value: _ruanganTerpilih,
+                        hint: const Text("Pilih Ruangan (Contoh: R. Anggrek)"),
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 12),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: BorderSide.none),
+                          filled: true,
+                          fillColor: const Color(0xFFF1F5F9),
+                          focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: const BorderSide(
+                                  color: Color(0xFF0EA5E9), width: 2)),
+                        ),
+                        items: _ruanganList.map((String val) {
+                          return DropdownMenuItem<String>(
+                            value: val,
+                            child: Text(val,
+                                style: const TextStyle(
+                                    fontSize: 13, fontWeight: FontWeight.w600)),
+                          );
+                        }).toList(),
+                        onChanged: (String? newValue) {
+                          setState(() {
+                            _ruanganTerpilih = newValue;
+
+                            // Fitur Cerdas: Otomatis ubah teks keluhan jika ruangan diganti
+                            if (_detailController.text.isNotEmpty &&
+                                newValue != null) {
+                              String teks = _detailController.text;
+                              if (teks.contains(" di ruangan ")) {
+                                // Buang nama ruangan lama
+                                teks = teks.substring(
+                                    0, teks.indexOf(" di ruangan "));
+                              }
+                              // Tempelkan nama ruangan baru
+                              _detailController.text =
+                                  "$teks di ruangan $newValue";
+                              _detailController.selection =
+                                  TextSelection.fromPosition(TextPosition(
+                                      offset: _detailController.text.length));
+                            }
+                          });
+                        },
+                      ),
+                      // --- CHIPS IKON RUANGAN WARNA-WARNI (SCROLL HORIZONTAL) ---
+                      Scrollbar(
+                        controller: _scrollRuanganController,
+                        thickness: 6,
+                        radius: const Radius.circular(10),
+                        thumbVisibility: true,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 12.0),
+                          child: SingleChildScrollView(
+                            controller: _scrollRuanganController,
+                            scrollDirection: Axis.horizontal,
+                            physics: const BouncingScrollPhysics(),
+                            child: Row(
+                              children: _ruanganList.map((ruangan) {
+                                bool isSelected = _ruanganTerpilih == ruangan;
+
+                                IconData ikonRuangan =
+                                    Icons.meeting_room_rounded;
+                                Color bgColor = Colors.white;
+                                Color iconColor = Colors.grey.shade500;
+                                Color textColor = Colors.grey.shade700;
+
+                                // Pewarnaan Spesifik Berdasarkan Ruangan
+                                if (ruangan == 'IGD') {
+                                  ikonRuangan = Icons.local_hospital_rounded;
+                                  bgColor = Colors.red.shade50;
+                                  iconColor = Colors.red.shade400;
+                                  textColor = Colors.red.shade700;
+                                } else if (ruangan == 'Apotek') {
+                                  ikonRuangan = Icons.medical_services_rounded;
+                                  bgColor = Colors.teal.shade50;
+                                  iconColor = Colors.teal.shade500;
+                                  textColor = Colors.teal.shade800;
+                                } else if (ruangan.contains('Bangsal') ||
+                                    ruangan.contains('ICU') ||
+                                    ruangan.contains('Kamar')) {
+                                  ikonRuangan = Icons.bed_rounded;
+                                  bgColor = Colors.blue.shade50;
+                                  iconColor = Colors.blue.shade400;
+                                  textColor = Colors.blue.shade800;
+                                } else if (ruangan.contains('Poliklinik') ||
+                                    ruangan.contains('Klinik')) {
+                                  ikonRuangan =
+                                      Icons.medical_information_rounded;
+                                  bgColor = Colors.purple.shade50;
+                                  iconColor = Colors.purple.shade400;
+                                  textColor = Colors.purple.shade800;
+                                } else {
+                                  bgColor = Colors.orange.shade50;
+                                  iconColor = Colors.orange.shade400;
+                                  textColor = Colors.orange.shade800;
+                                }
+
+                                // Jika Dipilih (Selected), warnanya menyala solid
+                                if (isSelected) {
+                                  bgColor = const Color(0xFF0EA5E9);
+                                  iconColor = Colors.white;
+                                  textColor = Colors.white;
+                                }
+
+                                return GestureDetector(
+                                  onTap: () {
+                                    setState(() {
+                                      _ruanganTerpilih = ruangan;
+                                      if (_detailController.text.isNotEmpty) {
+                                        String teks = _detailController.text;
+                                        if (teks.contains(" di ruangan ")) {
+                                          teks = teks.substring(
+                                              0, teks.indexOf(" di ruangan "));
+                                        }
+                                        _detailController.text =
+                                            "$teks di ruangan $ruangan";
+                                        _detailController.selection =
+                                            TextSelection.fromPosition(
+                                                TextPosition(
+                                                    offset: _detailController
+                                                        .text.length));
+                                      }
+                                    });
+                                  },
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 300),
+                                    margin: const EdgeInsets.only(
+                                        right: 12, top: 4, bottom: 8),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 18, vertical: 12),
+                                    decoration: BoxDecoration(
+                                      color: bgColor,
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                          color: isSelected
+                                              ? Colors.transparent
+                                              : iconColor.withOpacity(0.2),
+                                          width: 1.5),
+                                      boxShadow: isSelected
+                                          ? [
+                                              BoxShadow(
+                                                  color: const Color(0xFF0EA5E9)
+                                                      .withOpacity(0.4),
+                                                  blurRadius: 10,
+                                                  offset: const Offset(0, 4))
+                                            ]
+                                          : [],
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(ikonRuangan,
+                                            size: 18, color: iconColor),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          ruangan,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: isSelected
+                                                ? FontWeight.w900
+                                                : FontWeight.w700,
+                                            color: textColor,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // BOKS INFO: ARAHAN KE PETA NAVIGASI
+                      Container(
+                        margin: const EdgeInsets.only(top: 8, bottom: 16),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.blue.shade50,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.blue.shade200),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.map_rounded,
+                                color: Colors.blue.shade700, size: 22),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                "Catatan: Tambahkan nama gedung pada pilihan contoh : Air Tidak Keluar (ini pilihan pengaduan) di ruangan rawat inap r. anggrek (ini tambahan sesuai ruangan). Jika Anda tidak tahu persis lokasi atau nama ruangan, silakan lihat fitur Peta Navigasi Gedung di Halaman Utama. ",
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: Colors.blue.shade800,
+                                  fontWeight: FontWeight.w500,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      TextField(
+                        controller: _detailController,
+                        maxLines: 5,
+                        style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            height: 1.5),
+                        decoration: InputDecoration(
+                          hintText:
+                              'Ketikkan sesuatu atau pilih pintasan di atas...',
+                          filled: true,
+                          fillColor: const Color(0xFFF1F5F9),
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 20, vertical: 16),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: BorderSide.none),
+                          focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: const BorderSide(
+                                  color: Color(0xFF0EA5E9), width: 2)),
+                        ),
+                      ),
+                      const SizedBox(height: 32),
+
+                      SizedBox(
+                        width: double.infinity,
+                        height: 55,
+                        child: ElevatedButton(
+                          onPressed: _isLoading ? null : kirimLaporan,
+                          style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF0EA5E9),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16)),
+                              elevation: 8,
+                              shadowColor:
+                                  const Color(0xFF0EA5E9).withOpacity(0.5)),
+                          child: _isLoading
+                              ? const SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: CircularProgressIndicator(
+                                      color: Colors.white, strokeWidth: 3))
+                              : const Text('KIRIM LAPORAN',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.w900,
+                                      color: Colors.white,
+                                      fontSize: 14,
+                                      letterSpacing: 1.5)),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      const Text(
+                          "Pastikan detail ruangan & keluhan Anda sudah akurat",
+                          style: TextStyle(
+                              fontSize: 11,
+                              color: Colors.grey,
+                              fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 32),
+                Column(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(30),
+                      child: Container(
+                        width: double.infinity,
+                        constraints: const BoxConstraints(maxWidth: 400),
+                        decoration: BoxDecoration(
+                            color: const Color(0xFF0EA5E9),
+                            borderRadius: BorderRadius.circular(30),
+                            boxShadow: [
+                              BoxShadow(
+                                  color:
+                                      const Color(0xFF0EA5E9).withOpacity(0.3),
+                                  blurRadius: 15,
+                                  offset: const Offset(0, 8))
+                            ]),
+                        child: TextButton.icon(
+                          onPressed: () {
+                            // Membuka Halaman Peta Navigasi
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) =>
+                                    const HalamanPetaNavigasi(),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.map_rounded,
+                              size: 22, color: Colors.white),
+                          label: const Text('Peta Navigasi Gedung RS',
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 0.5)),
+                          style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 24, vertical: 16)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text('Ketuk untuk melihat denah dan letak ruangan',
+                        style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.grey,
+                            fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 24),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(30),
+                      child: Container(
+                        width: double.infinity,
+                        constraints: const BoxConstraints(maxWidth: 400),
+                        decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(30),
+                            border: Border.all(
+                                color: Colors.grey.shade200, width: 1.5),
+                            boxShadow: [
+                              BoxShadow(
+                                  color: Colors.black.withOpacity(0.02),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 4))
+                            ]),
+                        child: TextButton.icon(
+                          onPressed: _isLoading ? null : lihatStatusLaporan,
+                          icon: const Icon(Icons.list_alt_rounded,
+                              size: 22, color: Color(0xFF0EA5E9)),
+                          label: const Text('Lihat Status Laporan Publik',
+                              style: TextStyle(
+                                  color: Color(0xFF1E293B),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w900)),
+                          style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 24, vertical: 16)),
+                        ),
+                      ),
+                    )
+                  ],
+                ),
+                const SizedBox(height: 32),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ignore: camel_case_types
+class balasanController {}
+
+// =====================================================================
+// HALAMAN 3: PETA NAVIGASI & DIREKTORI RUANGAN
+// =====================================================================
+class HalamanPetaNavigasi extends StatefulWidget {
+  const HalamanPetaNavigasi({super.key});
+
+  @override
+  State<HalamanPetaNavigasi> createState() => _HalamanPetaNavigasiState();
+}
+
+class _HalamanPetaNavigasiState extends State<HalamanPetaNavigasi> {
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+
+  String? _ruanganTerpilih;
+  Offset _posisiPin = const Offset(0, 0);
+
+  // INILAH DATA RUANGAN (DENGAN X DAN Y YANG SUDAH DIPETAKAN PRESISI)
+  final List<Map<String, dynamic>> _dataRuangan = [
+    {
+      'gedung': 'Gedung Utama & Poliklinik',
+      'icon': Icons.domain_rounded,
+      'ruangan': [
+        {'nama': '1. Poliklinik', 'x': -190.0, 'y': -150.0},
+        {'nama': '2. Pendaftaran, Farmasi, Kasir', 'x': -190.0, 'y': -118.0},
+        {'nama': '3. IGD, Klinik, Kantor', 'x': -190.0, 'y': -70.0},
+      ]
+    },
+    {
+      'gedung': 'Instalasi Medis Spesifik',
+      'icon': Icons.local_hospital_rounded,
+      'ruangan': [
+        {'nama': '4. Instalasi Bedah Sentral', 'x': -150.0, 'y': -118.0},
+        {'nama': '5. ICU', 'x': -123.0, 'y': -118.0},
+        {'nama': '6. Rencana VK', 'x': -120.0, 'y': -155.0},
+        {'nama': '7. Laboratorium, PMI', 'x': -160.0, 'y': -80.0},
+        {'nama': '8. Radiologi', 'x': -160.0, 'y': -40.0},
+        {'nama': '9. VK, Perinatologi, Nifas', 'x': -90.0, 'y': -118.0},
+      ]
+    },
+    {
+      'gedung': 'Fasilitas Rawat Inap',
+      'icon': Icons.hotel_rounded,
+      'ruangan': [
+        {'nama': '10. Rawat Inap', 'x': -90.0, 'y': -80.0},
+        {'nama': '16. Rawat Inap', 'x': -50.0, 'y': -65.0},
+      ]
+    },
+    {
+      'gedung': 'Fasilitas Penunjang',
+      'icon': Icons.settings_rounded,
+      'ruangan': [
+        {
+          'nama': '11. Instalasi Laundry & Ruang Jenazah',
+          'x': -30.0,
+          'y': -150.0
+        },
+        {'nama': '12. Dapur (Instalasi Gizi)', 'x': -20.0, 'y': -118.0},
+        {'nama': '13. IPAL', 'x': -30.0, 'y': -190.0},
+        {'nama': '14. Ruang Genset', 'x': -30.0, 'y': -175.0},
+        {'nama': '15. Gudang Medis', 'x': -95.0, 'y': -190.0},
+      ]
+    },
+    {
+      'gedung': 'Fasilitas Umum/Public',
+      'icon': Icons.settings_rounded,
+      'ruangan': [
+        {'nama': 'Tempat Parkir Umum I', 'x': -215.0, 'y': -150.0},
+        {'nama': 'Tempat Parkir Umum II', 'x': -215.0, 'y': -90.0},
+        {'nama': 'Terras/Lobby', 'x': -210.0, 'y': -120.0},
+      ]
+    }
+  ];
+
+  void _pilihRuangan(Map<String, dynamic> dataTitik) {
+    setState(() {
+      _ruanganTerpilih = dataTitik['nama'];
+      _posisiPin = Offset(dataTitik['x'], dataTitik['y']);
+    });
+
+    FocusScope.of(context).unfocus();
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      backgroundColor: const Color(0xFF0EA5E9),
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      margin: const EdgeInsets.only(bottom: 20, left: 20, right: 20),
+      content: Row(
+        children: [
+          const Icon(Icons.directions_walk_rounded, color: Colors.white),
+          const SizedBox(width: 10),
+          Expanded(
+              child: Text("Menampilkan rute ke: $_ruanganTerpilih",
+                  style: const TextStyle(fontWeight: FontWeight.bold)))
+        ],
+      ),
+      duration: const Duration(seconds: 3),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    List<Map<String, dynamic>> filteredData = [];
+    if (_searchQuery.isEmpty) {
+      filteredData = _dataRuangan;
+    } else {
+      for (var gedung in _dataRuangan) {
+        List<Map<String, dynamic>> matchedRuangan =
+            (gedung['ruangan'] as List<Map<String, dynamic>>)
+                .where((r) => r['nama']
+                    .toString()
+                    .toLowerCase()
+                    .contains(_searchQuery.toLowerCase()))
+                .toList();
+
+        if (gedung['gedung']
+                .toString()
+                .toLowerCase()
+                .contains(_searchQuery.toLowerCase()) ||
+            matchedRuangan.isNotEmpty) {
+          filteredData.add({
+            'gedung': gedung['gedung'],
+            'icon': gedung['icon'],
+            'ruangan':
+                matchedRuangan.isEmpty ? gedung['ruangan'] : matchedRuangan,
+          });
+        }
+      }
+    }
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0.5,
+        leading: IconButton(
+            icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                color: Color(0xFF1E293B), size: 20),
+            onPressed: () => Navigator.pop(context)),
+        title: const Text("Navigasi & Peta Gedung",
+            style: TextStyle(
+                color: Color(0xFF1E293B),
+                fontWeight: FontWeight.bold,
+                fontSize: 16)),
+        centerTitle: true,
+      ),
+      body: Column(
+        children: [
+          Container(
+            height: MediaQuery.of(context).size.height * 0.45,
+            width: double.infinity,
+            decoration: BoxDecoration(
+                color: const Color(0xFFE2E8F0),
+                border: Border(
+                    bottom: BorderSide(color: Colors.grey.shade300, width: 2))),
+            child: Stack(
+              children: [
+                InteractiveViewer(
+                  panEnabled: true,
+                  constrained: false, // INI KUNCI UTAMANYA
+                  minScale:
+                      0.1, // Diubah agar bisa di-zoom out (diperkecil) di HP
+                  maxScale: 4.0,
+                  child: SizedBox(
+                    width: 800, // Kunci lebar kanvas peta
+                    height: 570, // Kunci tinggi kanvas peta
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        // KODE BARU: MENAMPILKAN GAMBAR DENAH ASLI
+                        Center(
+                          child: Image.asset(
+                            'assets/denah_rsud.png', // Sudah menggunakan .jpeg
+                            width: 800,
+                            height: 570,
+                            fit: BoxFit
+                                .fill, // Diubah menjadi fill agar pas dengan kotak
+                            errorBuilder: (context, error, stackTrace) {
+                              return Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.broken_image_rounded,
+                                      size: 80,
+                                      color: Colors.blueGrey.shade300),
+                                  const SizedBox(height: 16),
+                                  Text(
+                                      "Gambar denah_rsud.png tidak ditemukan di folder assets",
+                                      style: TextStyle(
+                                          color: Colors.blueGrey.shade400,
+                                          fontWeight: FontWeight.bold)),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+
+                        // PIN LOKASI
+                        if (_ruanganTerpilih != null)
+                          TweenAnimationBuilder<double>(
+                            key: ValueKey(_ruanganTerpilih),
+                            tween: Tween<double>(begin: 0.0, end: 1.0),
+                            duration: const Duration(milliseconds: 1000),
+                            curve: Curves.elasticOut,
+                            builder: (context, value, child) {
+                              return Transform.translate(
+                                // Memposisikan titik berdasarkan nilai X dan Y di _dataRuangan
+                                offset: Offset(_posisiPin.dx,
+                                    _posisiPin.dy - (100 * (1 - value))),
+                                child:
+                                    Transform.scale(scale: value, child: child),
+                              );
+                            },
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 14, vertical: 8),
+                                  decoration: BoxDecoration(
+                                      color: Colors.redAccent,
+                                      borderRadius: BorderRadius.circular(12),
+                                      boxShadow: [
+                                        BoxShadow(
+                                            color: Colors.red.withOpacity(0.4),
+                                            blurRadius: 15,
+                                            spreadRadius: 2,
+                                            offset: const Offset(0, 5))
+                                      ]),
+                                  child: Text("📍 LOKASI:\n$_ruanganTerpilih",
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w900,
+                                          height: 1.5)),
+                                ),
+                                const Icon(Icons.arrow_drop_down,
+                                    color: Colors.redAccent, size: 30),
+                                TweenAnimationBuilder<double>(
+                                    tween: Tween<double>(begin: 0.5, end: 1.0),
+                                    duration: const Duration(milliseconds: 800),
+                                    curve: Curves.easeInOut,
+                                    builder: (context, val, child) {
+                                      return Container(
+                                        width: 12,
+                                        height: 12,
+                                        decoration: BoxDecoration(
+                                            color: Colors.red,
+                                            shape: BoxShape.circle,
+                                            boxShadow: [
+                                              BoxShadow(
+                                                  color: Colors.redAccent
+                                                      .withOpacity(val),
+                                                  blurRadius: 15 * val,
+                                                  spreadRadius: 5 * val)
+                                            ]),
+                                      );
+                                    })
+                              ],
+                            ),
+                          ),
+                      ],
+                    ), // Stack
+                  ), // SizedBox  <--- HANYA PERLU TAMBAHKAN 1 BARIS INI
+                ), // InteractiveViewer
+                Positioned(
+                    bottom: 12,
+                    right: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.5),
+                          borderRadius: BorderRadius.circular(20)),
+                      child: const Row(children: [
+                        Icon(Icons.touch_app_rounded,
+                            color: Colors.white, size: 14),
+                        SizedBox(width: 6),
+                        Text("Cubit layar untuk Zoom",
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold))
+                      ]),
+                    ))
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.all(20),
+            color: Colors.white,
+            child: TextField(
+              onChanged: (value) => setState(() => _searchQuery = value),
+              controller: _searchController,
+              decoration: InputDecoration(
+                hintText: 'Cari nama ruangan, gedung, poli...',
+                prefixIcon:
+                    const Icon(Icons.search_rounded, color: Color(0xFF0EA5E9)),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear, color: Colors.grey),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        })
+                    : null,
+                filled: true,
+                fillColor: const Color(0xFFF1F5F9),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide.none),
+                focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide:
+                        const BorderSide(color: Color(0xFF0EA5E9), width: 2)),
+              ),
+            ),
+          ),
+          Expanded(
+            child: filteredData.isEmpty
+                ? Center(
+                    child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                        Icon(Icons.search_off_rounded,
+                            size: 60, color: Colors.grey.shade300),
+                        const SizedBox(height: 16),
+                        Text("Ruangan tidak ditemukan.",
+                            style: TextStyle(
+                                color: Colors.grey.shade500,
+                                fontWeight: FontWeight.bold))
+                      ]))
+                : ListView.builder(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 20, vertical: 10),
+                    itemCount: filteredData.length,
+                    itemBuilder: (context, index) {
+                      var item = filteredData[index];
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: Colors.grey.shade200),
+                            boxShadow: [
+                              BoxShadow(
+                                  color: Colors.black.withOpacity(0.02),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 4))
+                            ]),
+                        child: Theme(
+                          data: Theme.of(context)
+                              .copyWith(dividerColor: Colors.transparent),
+                          child: ExpansionTile(
+                            iconColor: const Color(0xFF0EA5E9),
+                            collapsedIconColor: Colors.grey.shade400,
+                            leading: Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                  color: const Color(0xFFF0F9FF),
+                                  borderRadius: BorderRadius.circular(12)),
+                              child: Icon(item['icon'],
+                                  color: const Color(0xFF0EA5E9), size: 24),
+                            ),
+                            title: Text(item['gedung'],
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 14,
+                                    color: Color(0xFF1E293B))),
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.only(
+                                    left: 20, right: 20, bottom: 10, top: 0),
+                                width: double.infinity,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: (item['ruangan']
+                                          as List<Map<String, dynamic>>)
+                                      .map((ruangMap) {
+                                    String ruang = ruangMap['nama'];
+                                    return InkWell(
+                                      onTap: () => _pilihRuangan(ruangMap),
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 10, horizontal: 8),
+                                        child: Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.center,
+                                          children: [
+                                            Icon(Icons.location_on,
+                                                size: 16,
+                                                color: _ruanganTerpilih == ruang
+                                                    ? Colors.redAccent
+                                                    : const Color(0xFF38BDF8)),
+                                            const SizedBox(width: 12),
+                                            Expanded(
+                                                child: Text(ruang,
+                                                    style: TextStyle(
+                                                        fontSize: 13,
+                                                        color:
+                                                            _ruanganTerpilih ==
+                                                                    ruang
+                                                                ? Colors
+                                                                    .redAccent
+                                                                : Colors
+                                                                    .black87,
+                                                        fontWeight:
+                                                            _ruanganTerpilih ==
+                                                                    ruang
+                                                                ? FontWeight
+                                                                    .w900
+                                                                : FontWeight
+                                                                    .w600))),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                              )
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          )
+        ],
+      ),
+    );
+  }
+}
+
+// =====================================================================
+// KOMPONEN: BANNER ANIMASI 3 SLIDE (BISA DIKLIK DI SEMUA SLIDE)
+// =====================================================================
+class BannerAnimasiMedis extends StatefulWidget {
+  const BannerAnimasiMedis({super.key});
+
+  @override
+  State<BannerAnimasiMedis> createState() => _BannerAnimasiMedisState();
+}
+
+class _BannerAnimasiMedisState extends State<BannerAnimasiMedis>
+    with SingleTickerProviderStateMixin {
+  final PageController _pageController = PageController();
+  int _currentPage = 0;
+  Timer? _timer;
+  late AnimationController _floatController;
+
+  @override
+  void initState() {
+    super.initState();
+    _floatController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1500),
+    )..repeat(reverse: true);
+
+    _timer = Timer.periodic(const Duration(seconds: 4), (Timer timer) {
+      if (_currentPage < 2) {
+        _currentPage++;
+      } else {
+        _currentPage = 0;
+      }
+
+      if (_pageController.hasClients) {
+        _pageController.animateToPage(
+          _currentPage,
+          duration: const Duration(milliseconds: 800),
+          curve: Curves.easeInOutCubic,
+        );
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _floatController.dispose();
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  Widget _buildFloatingAvatar(Widget childAsset) {
+    return AnimatedBuilder(
+      animation: _floatController,
+      builder: (context, child) => Transform.translate(
+          offset: Offset(0, 8 * _floatController.value - 4), child: child),
+      child: childAsset,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // KUNCI PEMBUKA: Sekarang membungkus SELURUH BANNER
+    return GestureDetector(
+      onTap: () async {
+        // GANTI LINK DI BAWAH INI DENGAN LINK WEB APP GS JARVIS ANDA
+        final Uri url = Uri.parse('https://videopengaduan.pages.dev');
+        await launchUrl(url, mode: LaunchMode.externalApplication);
+      },
+      child: Container(
+        margin: const EdgeInsets.only(left: 16, right: 16, top: 16, bottom: 24),
+        height: 160,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: [
+            BoxShadow(
+                color: const Color(0xFF0EA5E9).withOpacity(0.3),
+                blurRadius: 20,
+                offset: const Offset(0, 10))
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: Stack(
+            children: [
+              PageView(
+                controller: _pageController,
+                onPageChanged: (int page) {
+                  setState(() {
+                    _currentPage = page;
+                  });
+                },
+                children: [
+                  _buildSlideVideo(),
+                  _buildSlideHimbauan(),
+                  _buildSlideLayanan(),
+                ],
+              ),
+              Positioned(
+                bottom: 12,
+                left: 0,
+                right: 0,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(3, (index) => _buildDot(index)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDot(int index) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 300),
+      margin: const EdgeInsets.symmetric(horizontal: 4),
+      height: 6,
+      width: _currentPage == index ? 24 : 8,
+      decoration: BoxDecoration(
+          color: _currentPage == index
+              ? Colors.white
+              : Colors.white.withOpacity(0.4),
+          borderRadius: BorderRadius.circular(4)),
+    );
+  }
+
+  // --- SLIDE 1 ---
+  Widget _buildSlideVideo() {
+    return Container(
+      decoration: const BoxDecoration(
+          gradient: LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [Color(0xFF0D47A1), Color(0xFF1976D2)])),
+      child: Stack(
+        children: [
+          Positioned(
+              left: -20,
+              bottom: -40,
+              child: Icon(Icons.medical_information_rounded,
+                  size: 180, color: Colors.white.withOpacity(0.05))),
+          Positioned(
+              right: 0,
+              bottom: 0,
+              child: Image.asset('assets/foto_staf.jpeg',
+                  height: 160,
+                  errorBuilder: (context, error, stackTrace) => Image.network(
+                      'https://cdn-icons-png.flaticon.com/512/3774/3774299.png',
+                      height: 140))),
+          Positioned(
+            left: 24,
+            top: 0,
+            bottom: 0,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.2),
+                        borderRadius: BorderRadius.circular(20)),
+                    child: const Text("VIDEO PANDUAN",
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 1))),
+                const SizedBox(height: 8),
+                const Text("Cara Mudah\nBuat Laporan",
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        height: 1.2)),
+                const SizedBox(height: 10),
+                // Tombol Tonton sekarang cuma sebagai hiasan visual, karena seluruh layar sudah bisa diklik
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(30),
+                      boxShadow: [
+                        BoxShadow(
+                            color: Colors.black.withOpacity(0.15),
+                            blurRadius: 4,
+                            offset: const Offset(0, 2))
+                      ]),
+                  child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.play_circle_fill_rounded,
+                        color: Color(0xFF1976D2), size: 18),
+                    SizedBox(width: 6),
+                    Text("Tonton",
+                        style: TextStyle(
+                            color: Color(0xFF1976D2),
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold))
+                  ]),
+                )
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // --- SLIDE 2 ---
+  Widget _buildSlideHimbauan() {
+    return Container(
+      decoration: const BoxDecoration(
+          gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF00695C), Color(0xFF26A69A)])),
+      child: Stack(
+        children: [
+          Positioned(
+              right: -20,
+              bottom: -20,
+              child: Icon(Icons.health_and_safety_rounded,
+                  size: 160, color: Colors.white.withOpacity(0.06))),
+          Row(
+            children: [
+              const SizedBox(width: 16),
+              TweenAnimationBuilder(
+                tween: Tween<double>(begin: -50, end: 0),
+                duration: const Duration(milliseconds: 1000),
+                curve: Curves.easeOutBack,
+                builder: (context, value, child) =>
+                    Transform.translate(offset: Offset(value, 0), child: child),
+                child: _buildFloatingAvatar(
+                  Container(
+                    width: 90,
+                    height: 90,
+                    decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 3),
+                        boxShadow: [
+                          BoxShadow(
+                              color: Colors.black.withOpacity(0.15),
+                              blurRadius: 10,
+                              offset: const Offset(0, 5))
+                        ]),
+                    child: ClipOval(
+                        child: Image.asset('assets/foto_staf.jpeg',
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) =>
+                                Image.network(
+                                    'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=200&q=80',
+                                    fit: BoxFit.cover))),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              const Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text("Pesan Informatif",
+                        style: TextStyle(
+                            color: Colors.white70,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold)),
+                    SizedBox(height: 4),
+                    Text("Mari Jaga Bersama\nFasilitas RS",
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                            height: 1.2)),
+                    SizedBox(height: 4),
+                    Text("Sampaikan kendala dengan santun.",
+                        style: TextStyle(color: Colors.white, fontSize: 11)),
+                  ],
+                ),
+              )
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // --- SLIDE 3 ---
+  Widget _buildSlideLayanan() {
+    return Container(
+      decoration: const BoxDecoration(
+          gradient: LinearGradient(
+              begin: Alignment.bottomLeft,
+              end: Alignment.topRight,
+              colors: [Color(0xFF0277BD), Color(0xFF039BE5)])),
+      child: Stack(
+        children: [
+          Positioned(
+              left: -20,
+              top: -20,
+              child: Icon(Icons.support_agent_rounded,
+                  size: 160, color: Colors.white.withOpacity(0.06))),
+          Row(
+            children: [
+              const SizedBox(width: 24),
+              const Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text("RESPON CEPAT",
+                        style: TextStyle(
+                            color: Colors.yellowAccent,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 1)),
+                    SizedBox(height: 6),
+                    Text("Tim Kami Siap\nMembantu Anda",
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                            height: 1.2)),
+                    SizedBox(height: 4),
+                    Text("Setiap laporan adalah prioritas.",
+                        style: TextStyle(color: Colors.white60, fontSize: 11)),
+                  ],
+                ),
+              ),
+              TweenAnimationBuilder(
+                tween: Tween<double>(begin: 50, end: 0),
+                duration: const Duration(milliseconds: 1000),
+                curve: Curves.easeOutBack,
+                builder: (context, value, child) =>
+                    Transform.translate(offset: Offset(value, 0), child: child),
+                child: _buildFloatingAvatar(
+                  Container(
+                    width: 90,
+                    height: 90,
+                    decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 3),
+                        boxShadow: [
+                          BoxShadow(
+                              color: Colors.black.withOpacity(0.15),
+                              blurRadius: 10,
+                              offset: const Offset(0, 5))
+                        ]),
+                    child: ClipOval(
+                        child: Image.asset('assets/foto_staf.jpeg',
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) =>
+                                Image.network(
+                                    'https://images.unsplash.com/photo-1594824476967-48c8b964273f?auto=format&fit=crop&w=200&q=80',
+                                    fit: BoxFit.cover))),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class HalamanTransparansi extends StatefulWidget {
+  const HalamanTransparansi({super.key});
+
+  @override
+  State<HalamanTransparansi> createState() => _HalamanTransparansiState();
+}
+
+class _HalamanTransparansiState extends State<HalamanTransparansi> {
+  // Variabel untuk menyimpan laporan ke-berapa yang sedang diklik (di sebelah kiri)
+  int? indexLaporanTerpilih;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(
+          0xFF0C1317), // Warna dasar paling gelap (khas pinggiran WA)
+
+      // Menggunakan Row untuk membagi layar (Kiri dan Kanan)
+      body: Row(
+        children: [
+          // ==========================================
+          // 1. BAGIAN KIRI (Daftar Laporan / Daftar Chat)
+          // ==========================================
+          Container(
+            width: 400, // Lebar area kolom kiri (bisa disesuaikan ukurannya)
+            color: const Color(0xFF111B21), // Warna background Sidebar WA Dark
+            child: Column(
+              children: [
+                // Header Kiri (Barisan Tombol Kembali & Judul)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 15),
+                  color: const Color(0xFF202C33), // Warna Header atas WA
+                  child: Row(
+                    children: [
+                      // Tombol Kembali
+                      IconButton(
+                        icon: const Icon(Icons.arrow_back, color: Colors.white),
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                      const SizedBox(width: 5),
+                      const Text("Papan Transparansi",
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                ),
+
+                // Daftar Laporan (Bisa digeser/scroll)
+                Expanded(
+                  child: ListView.builder(
+                    itemCount:
+                        5, // Misal ada 5 Laporan (Ganti dengan jumlah data asli Anda)
+                    itemBuilder: (context, index) {
+                      bool isSelected = (indexLaporanTerpilih == index);
+
+                      return InkWell(
+                        onTap: () {
+                          // Jika diklik, perbarui bagian kanan
+                          setState(() {
+                            indexLaporanTerpilih = index;
+                          });
+                        },
+                        child: Container(
+                          color: isSelected
+                              ? const Color(0xFF2A3942)
+                              : Colors
+                                  .transparent, // Warna abu terang jika sedang disorot/diklik
+                          padding: const EdgeInsets.all(15),
+                          child: Row(
+                            children: [
+                              // Ikon Profil
+                              const CircleAvatar(
+                                backgroundColor:
+                                    Color(0xFF005C97), // Biru Medis RS
+                                child: Icon(Icons.forum, color: Colors.white),
+                              ),
+                              const SizedBox(width: 15),
+                              // Teks Judul Keluhan
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text("Laporan Publik #${index + 1}",
+                                        style: const TextStyle(
+                                            color: Colors.white, fontSize: 16)),
+                                    const SizedBox(height: 4),
+                                    const Text(
+                                        "Ketuk untuk melihat respons RS...",
+                                        style: TextStyle(
+                                            color: Colors.white54,
+                                            fontSize: 13),
+                                        maxLines: 1),
+                                  ],
+                                ),
+                              )
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Garis pemisah tipis antara kiri dan kanan
+          Container(width: 1, color: const Color(0xFF222D34)),
+
+          // ==========================================
+          // 2. BAGIAN KANAN (Isi Detail / Area Percakapan)
+          // ==========================================
+          Expanded(
+            child: Container(
+              color: const Color(
+                  0xFF222E35), // Warna background bagian kanan WA Dark
+              child: indexLaporanTerpilih == null
+
+                  // -- TAMPILAN AWAL JIKA BELUM ADA YANG DIKLIK (SEPERTI GAMBAR ANDA) --
+                  ? const Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.computer,
+                              size: 100, color: Colors.white24),
+                          SizedBox(height: 30),
+                          Text("Transparansi RS Aeramo",
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.bold)),
+                          SizedBox(height: 15),
+                          Text(
+                              "Pilih salah satu laporan di sebelah kiri untuk membaca \ndetail keluhan dan respons resmi rumah sakit.",
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                  color: Colors.white54, fontSize: 14)),
+                        ],
+                      ),
+                    )
+
+                  // -- TAMPILAN JIKA SALAH SATU DAFTAR KIRI SUDAH DIKLIK --
+                  : Column(
+                      children: [
+                        // Header Kanan
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 20, vertical: 20),
+                          color: const Color(0xFF202C33), // Warna Header WA
+                          width: double.infinity,
+                          child: Text(
+                              "Membaca Detail Laporan #${indexLaporanTerpilih! + 1}",
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold)),
+                        ),
+
+                        // Area Isi Detail Laporan
+                        Expanded(
+                          child: Container(
+                            padding: const EdgeInsets.all(30),
+                            width: double.infinity,
+                            // Anda bisa memindahkan desain Card "AC Rusak" / "WC Mampet" ke dalam sini!
+                            child: const Text(
+                              "Tampilan detail respons dimasukkan ke area sini...",
+                              style: TextStyle(
+                                  color: Colors.white70, fontSize: 15),
+                            ),
+                          ),
+                        )
+                      ],
+                    ),
+            ),
+          )
+        ],
+      ),
+    );
+  }
+}

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.PlayCircleFilled
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Verified
@@ -233,6 +234,18 @@ fun HospitalInfoScreen(modifier: Modifier = Modifier) {
                         subtitle = "https://www.lapor.go.id",
                         onClick = {
                             val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.lapor.go.id"))
+                            context.startActivity(intent)
+                        }
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    ContactItem(
+                        icon = Icons.Default.PlayCircleFilled,
+                        title = "Video Panduan Pengaduan SIPANDU",
+                        subtitle = "https://videopengaduan.pages.dev",
+                        onClick = {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(com.example.data.model.SipanduPresets.VIDEO_PANDUAN_URL))
                             context.startActivity(intent)
                         }
                     )

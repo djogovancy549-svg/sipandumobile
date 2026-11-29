@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
@@ -43,6 +44,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -85,6 +87,7 @@ fun TrackComplaintScreen(
     chatInput: String,
     onChatInputChange: (String) -> Unit,
     onSendMessage: (Boolean) -> Unit,
+    isSendingReply: Boolean = false,
     isAdminMode: Boolean,
     onOpenAdminDialog: () -> Unit,
     onSubmitRating: (Int, String) -> Unit,
@@ -515,11 +518,65 @@ fun TrackComplaintScreen(
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        Text(
-                            text = complaint.officialResponse,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFF00241B)
-                        )
+                        val responseItems = remember(complaint.officialResponse) {
+                            complaint.officialResponse
+                                .replace("\\n\\n", "\n\n")
+                                .split("\n\n")
+                                .map { it.trim() }
+                                .filter { it.isNotBlank() }
+                        }
+
+                        if (responseItems.isEmpty()) {
+                            Text(
+                                text = "Belum ada tanggapan resmi.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF004D40).copy(alpha = 0.7f)
+                            )
+                        } else {
+                            val dateRegex = Regex("""^\[(.*?)\]\s*(.*)$""", RegexOption.DOT_MATCHES_ALL)
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                responseItems.forEach { rawItem ->
+                                    val match = dateRegex.find(rawItem)
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color.White.copy(alpha = 0.85f),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(modifier = Modifier.padding(10.dp)) {
+                                            if (match != null) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.CalendarToday,
+                                                        contentDescription = null,
+                                                        tint = Color(0xFF006874),
+                                                        modifier = Modifier.size(12.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text(
+                                                        text = match.groupValues[1],
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color(0xFF006874)
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Text(
+                                                    text = match.groupValues[2].split(" | IMG: ")[0].trim(),
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = Color(0xFF00241B)
+                                                )
+                                            } else {
+                                                Text(
+                                                    text = rawItem.split(" | IMG: ")[0].trim(),
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = Color(0xFF00241B)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -591,18 +648,27 @@ fun TrackComplaintScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             IconButton(
                                 onClick = { onSendMessage(isAdminMode) },
+                                enabled = !isSendingReply,
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.primary)
                                     .testTag("btn_send_chat")
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Send,
-                                    contentDescription = "Kirim",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                if (isSendingReply) {
+                                    CircularProgressIndicator(
+                                        color = Color.White,
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.Send,
+                                        contentDescription = "Kirim",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -736,9 +802,10 @@ fun TrackComplaintScreen(
 fun ComplaintProgressStepper(status: String) {
     val currentStep = when {
         status.contains("Menunggu", ignoreCase = true) -> 1
-        status.contains("Diproses", ignoreCase = true) -> 2
+        status.contains("Diproses", ignoreCase = true) || status.contains("Proses", ignoreCase = true) -> 2
         status.contains("Diteruskan", ignoreCase = true) -> 3
         status.contains("Selesai", ignoreCase = true) -> 4
+        status.contains("Ditolak", ignoreCase = true) || status.contains("Tidak Memenuhi", ignoreCase = true) -> 4
         else -> 1
     }
 

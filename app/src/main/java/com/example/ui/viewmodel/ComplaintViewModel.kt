@@ -8,11 +8,13 @@ import com.example.data.local.ComplaintEntity
 import com.example.data.local.DiscussionEntity
 import com.example.data.model.ComplaintStatus
 import com.example.data.model.DashboardStats
-import com.example.data.model.HospitalCategory
 import com.example.data.model.PivotRow
+import com.example.data.model.SipanduPresets
 import com.example.data.model.UrgencyLevel
+import com.example.data.remote.AppsScriptClient
 import com.example.data.repository.ComplaintRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -41,8 +44,8 @@ enum class AppScreen {
 
 data class CreateFormState(
     val title: String = "",
-    val category: String = HospitalCategory.PELAYANAN_MEDIS.displayName,
-    val location: String = "Poliklinik Rawat Jalan",
+    val category: String = SipanduPresets.primaryCategories.first(),
+    val location: String = "IGD",
     val urgency: String = UrgencyLevel.SEDANG.displayName,
     val incidentDate: String = SimpleDateFormat("dd MMM yyyy", Locale("id", "ID")).format(Date()),
     val incidentTime: String = SimpleDateFormat("HH:mm 'WIB'", Locale("id", "ID")).format(Date()),
@@ -52,21 +55,36 @@ data class CreateFormState(
     val medicalRecordNumber: String = "",
     val isAnonymous: Boolean = false,
     val description: String = "",
-    val evidenceNote: String = "Foto resep / kartu antrean",
+    val evidenceNote: String = "",
     val errors: Map<String, String> = emptyMap(),
     val isSubmitting: Boolean = false,
+    val submitError: String? = null,
+    val submitSuccessMessage: String? = null,
+    val aiReply: String? = null,
     val createdTicket: String? = null
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ComplaintViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository: ComplaintRepository
+
+    // Google Apps Script Connection URL (Live RSUD Aeramo SIPANDU Sheet)
+    private val _appsScriptUrl = MutableStateFlow(AppsScriptClient.DEFAULT_APPS_SCRIPT_URL)
+    val appsScriptUrl: StateFlow<String> = _appsScriptUrl.asStateFlow()
+
+    private val _isSyncingFeed = MutableStateFlow(false)
+    val isSyncingFeed: StateFlow<Boolean> = _isSyncingFeed.asStateFlow()
+
+    private val _syncStatusMessage = MutableStateFlow<String?>(null)
+    val syncStatusMessage: StateFlow<String?> = _syncStatusMessage.asStateFlow()
 
     init {
         val database = AppDatabase.getDatabase(application, viewModelScope)
         repository = ComplaintRepository(database.complaintDao())
         viewModelScope.launch(Dispatchers.IO) {
             repository.ensureSeedData()
+            refreshFeedInternal(silent = true)
         }
     }
 
@@ -150,9 +168,10 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
                 item.title.contains(filter.search, ignoreCase = true) ||
                 item.description.contains(filter.search, ignoreCase = true) ||
                 item.reporterName.contains(filter.search, ignoreCase = true) ||
-                item.category.contains(filter.search, ignoreCase = true)
+                item.category.contains(filter.search, ignoreCase = true) ||
+                item.location.contains(filter.search, ignoreCase = true)
 
-            val matchesCategory = filter.category == null || item.category == filter.category
+            val matchesCategory = filter.category == null || item.category.equals(filter.category, ignoreCase = true)
             val matchesStatus = filter.status == null || item.status.contains(filter.status, ignoreCase = true)
             val matchesBulanTahun = filter.bulanTahun == null || item.bulanTahun == filter.bulanTahun
 
@@ -166,7 +185,7 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
     fun setBulanTahunFilter(bt: String?) { _bulanTahunFilter.value = if (_bulanTahunFilter.value == bt) null else bt }
     fun setArchiveTabFilter(tab: String) { _archiveTabFilter.value = tab }
 
-    // Dashboard Analytics & Stats (Matching getDashboardData() in Code.gs)
+    // Dashboard Analytics & Stats
     val dashboardStats: StateFlow<DashboardStats> = allComplaints.map { list ->
         val bulanNama = listOf("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
         val bulananMap = bulanNama.associateWith { 0 }.toMutableMap()
@@ -245,19 +264,48 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
         Pair(rows, grandRow)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Pair(emptyList(), PivotRow("", 0, 0, 0, 0, 0)))
 
-    // Google Apps Script Connection URL
-    private val _appsScriptUrl = MutableStateFlow("https://script.google.com/macros/s/AKfycbyDemoRsudPengaduan/exec")
-    val appsScriptUrl: StateFlow<String> = _appsScriptUrl.asStateFlow()
-
     fun setAppsScriptUrl(url: String) {
-        _appsScriptUrl.value = url
+        _appsScriptUrl.value = url.trim().ifBlank { AppsScriptClient.DEFAULT_APPS_SCRIPT_URL }
+    }
+
+    private suspend fun refreshFeedInternal(silent: Boolean): Result<Int> {
+        _isSyncingFeed.value = true
+        val result = repository.syncFeedFromAppsScript(_appsScriptUrl.value)
+        _isSyncingFeed.value = false
+        result.fold(
+            onSuccess = { count ->
+                _syncStatusMessage.value = "Terhubung ke Google Sheet ($count aduan aktif)"
+            },
+            onFailure = { err ->
+                if (!silent) {
+                    _syncStatusMessage.value = "Gagal memuat feed: ${err.message ?: "Periksa koneksi internet"}"
+                }
+            }
+        )
+        return result
+    }
+
+    fun refreshFeed(onResult: ((Boolean, String) -> Unit)? = null) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = refreshFeedInternal(silent = false)
+            withContext(Dispatchers.Main) {
+                result.fold(
+                    onSuccess = { count ->
+                        onResult?.invoke(true, "Berhasil memuat $count pengaduan terbaru dari Google Sheet.")
+                    },
+                    onFailure = { err ->
+                        onResult?.invoke(false, "Gagal memuat data sheet: ${err.message ?: "Periksa koneksi internet"}")
+                    }
+                )
+            }
+        }
     }
 
     // Automation Runner
     fun runAutomation(onComplete: (archivedCount: Int, deletedCount: Int) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
             val (archived, deleted) = repository.runAutomationTasks()
-            launch(Dispatchers.Main) {
+            withContext(Dispatchers.Main) {
                 onComplete(archived, deleted)
             }
         }
@@ -267,10 +315,10 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
     fun syncWithAppsScript(url: String, onResult: (Boolean, String) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
             val result = repository.syncWithAppsScript(url)
-            launch(Dispatchers.Main) {
+            withContext(Dispatchers.Main) {
                 result.fold(
                     onSuccess = { count ->
-                        onResult(true, "Berhasil menyinkronkan $count data arsip dari Google Spreadsheet!")
+                        onResult(true, "Berhasil menyinkronkan $count data dari Google Spreadsheet!")
                     },
                     onFailure = { err ->
                         onResult(false, "Koneksi Google Apps Script gagal: ${err.message ?: "Periksa izin deployment Web App"}")
@@ -307,23 +355,47 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Chat
+    // Chat / Reply to Google Sheet
     private val _chatMessageInput = MutableStateFlow("")
     val chatMessageInput: StateFlow<String> = _chatMessageInput.asStateFlow()
 
+    private val _isSendingReply = MutableStateFlow(false)
+    val isSendingReply: StateFlow<Boolean> = _isSendingReply.asStateFlow()
+
     fun setChatMessageInput(text: String) { _chatMessageInput.value = text }
 
-    fun sendDiscussionMessage(isStaff: Boolean = false) {
+    fun sendDiscussionMessage(
+        isStaff: Boolean = false,
+        onResult: ((Boolean, String) -> Unit)? = null
+    ) {
         val ticket = _selectedTicketNumber.value ?: return
         val message = _chatMessageInput.value.trim()
-        if (message.isBlank()) return
+        if (message.isBlank() || _isSendingReply.value) return
 
         val complaint = selectedComplaint.value
-        val sender = if (isStaff) "Petugas UPM RSUD" else (complaint?.reporterName ?: "Pelapor")
+        val sender = if (isStaff) "Petugas UPM RSUD" else (complaint?.reporterName?.ifBlank { "Pelapor" } ?: "Pelapor")
 
+        _isSendingReply.value = true
         viewModelScope.launch(Dispatchers.IO) {
-            repository.sendDiscussionMessage(ticket, sender, isStaff, message)
-            _chatMessageInput.value = ""
+            val result = repository.replyToSheet(
+                webAppUrl = _appsScriptUrl.value,
+                ticketNumber = ticket,
+                senderName = sender,
+                isHospitalStaff = isStaff,
+                message = message
+            )
+            _isSendingReply.value = false
+            withContext(Dispatchers.Main) {
+                result.fold(
+                    onSuccess = { msg ->
+                        _chatMessageInput.value = ""
+                        onResult?.invoke(true, msg)
+                    },
+                    onFailure = { err ->
+                        onResult?.invoke(false, "Gagal mengirim balasan ke Google Sheet: ${err.message ?: "Cek koneksi internet"}")
+                    }
+                )
+            }
         }
     }
 
@@ -356,29 +428,25 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
             isAnonymous = isAnonymous ?: _formState.value.isAnonymous,
             description = description ?: _formState.value.description,
             evidenceNote = evidenceNote ?: _formState.value.evidenceNote,
-            errors = emptyMap()
+            errors = emptyMap(),
+            submitError = null
         )
     }
 
     fun submitComplaint(onSuccess: (String) -> Unit) {
         val current = _formState.value
-        val errors = mutableMapOf<String, String>()
+        if (current.isSubmitting) return
 
-        if (current.title.trim().isBlank()) {
-            errors["title"] = "Judul keluhan tidak boleh kosong"
-        }
-        if (current.description.trim().length < 15) {
-            errors["description"] = "Uraian kronologi minimal 15 karakter agar mudah ditindaklanjuti"
-        }
-        if (!current.isAnonymous && current.reporterName.trim().isBlank()) {
-            errors["reporterName"] = "Nama pelapor wajib diisi (atau aktifkan mode Anonim)"
+        val errors = mutableMapOf<String, String>()
+        if (current.description.trim().length < 5) {
+            errors["description"] = "Pesan / detail keluhan minimal 5 karakter"
         }
         if (current.reporterPhone.trim().isNotBlank() && current.reporterPhone.trim().length < 9) {
             errors["reporterPhone"] = "Nomor kontak minimal 9 digit"
         }
 
         if (errors.isNotEmpty()) {
-            _formState.value = current.copy(errors = errors)
+            _formState.value = current.copy(errors = errors, submitError = null)
             return
         }
 
@@ -386,7 +454,12 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
         val randomSuffix = Random.nextInt(1000, 9999)
         val generatedTicket = "RSUD-$datePrefix-$randomSuffix"
 
-        val effectiveName = if (current.isAnonymous) "Anonim (Masyarakat)" else current.reporterName.trim()
+        val isEffectivelyAnonymous = current.isAnonymous || current.reporterName.trim().isBlank()
+        val effectiveName = if (isEffectivelyAnonymous) "Anonim" else current.reporterName.trim()
+        val effectiveTitle = current.title.trim().ifBlank {
+            val firstLine = current.description.trim().lines().firstOrNull { it.isNotBlank() } ?: current.description.trim()
+            if (firstLine.length > 65) firstLine.take(62) + "..." else firstLine
+        }
 
         val bulanNama = listOf("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
         val cal = Calendar.getInstance()
@@ -396,39 +469,51 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
             ticketNumber = generatedTicket,
             reporterName = effectiveName,
             category = current.category,
-            title = current.title.trim(),
+            title = effectiveTitle,
             description = current.description.trim(),
             responseType = "",
-            officialResponse = "Aduan Anda telah berhasil terdaftar ke database sistem RSUD dan sedang dalam antrean verifikasi oleh petugas.",
+            officialResponse = "Laporan telah berhasil masuk ke server Google Sheet RSUD Aeramo dan sedang diproses petugas.",
             timeStamp = System.currentTimeMillis(),
             bulanTahun = currentBulanTahun,
             isArchived = false,
-            location = current.location.trim(),
+            location = current.location.trim().ifBlank { "Tidak Disebutkan" },
             urgency = current.urgency,
             incidentDate = current.incidentDate,
             incidentTime = current.incidentTime,
             reporterPhone = current.reporterPhone.trim(),
             reporterEmail = current.reporterEmail.trim(),
             medicalRecordNumber = current.medicalRecordNumber.trim(),
-            isAnonymous = current.isAnonymous,
+            isAnonymous = isEffectivelyAnonymous,
             evidenceNote = current.evidenceNote.trim(),
-            status = ComplaintStatus.MENUNGGU_VERIFIKASI.displayName,
+            status = ComplaintStatus.SEDANG_DIPROSES.displayName,
             assignedUnit = "Unit Pengaduan Masyarakat (UPM) RSUD",
             createdAt = System.currentTimeMillis(),
             updatedAt = System.currentTimeMillis()
         )
 
+        _formState.value = current.copy(isSubmitting = true, submitError = null)
+
         viewModelScope.launch(Dispatchers.IO) {
-            repository.insertComplaint(newComplaint)
-            repository.sendDiscussionMessage(
-                ticketNumber = generatedTicket,
-                senderName = "Sistem e-Pengaduan RSUD",
-                isHospitalStaff = true,
-                message = "Selamat datang di kanal tindak lanjut e-Pengaduan RSUD. Tiket Anda #$generatedTicket telah tercatat secara otomatis. Anda dapat berdiskusi langsung dengan tim rumah sakit melalui ruang obrolan ini."
-            )
-            _formState.value = CreateFormState(createdTicket = generatedTicket)
-            selectTicket(generatedTicket)
-            onSuccess(generatedTicket)
+            val result = repository.submitComplaintToSheet(_appsScriptUrl.value, newComplaint)
+            withContext(Dispatchers.Main) {
+                result.fold(
+                    onSuccess = { response ->
+                        _formState.value = CreateFormState(
+                            createdTicket = generatedTicket,
+                            submitSuccessMessage = response.message,
+                            aiReply = response.aiReply
+                        )
+                        selectTicket(generatedTicket)
+                        onSuccess(generatedTicket)
+                    },
+                    onFailure = { err ->
+                        _formState.value = current.copy(
+                            isSubmitting = false,
+                            submitError = "Gagal mengirim laporan ke Google Sheet: ${err.message ?: "Periksa koneksi internet Anda"}"
+                        )
+                    }
+                )
+            }
         }
     }
 

@@ -17,12 +17,14 @@ import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContactSupport
+import androidx.compose.material.icons.filled.Domain
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalHospital
+import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Medication
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Badge
@@ -72,7 +75,7 @@ import com.example.ui.viewmodel.AppScreen
 fun StatusBadge(status: String, modifier: Modifier = Modifier) {
     val (bgColor, textColor, icon) = when {
         status.contains("Menunggu", ignoreCase = true) -> Triple(StatusPendingBg, StatusPendingText, Icons.Default.HourglassEmpty)
-        status.contains("Diproses", ignoreCase = true) || status.contains("Diteruskan", ignoreCase = true) -> Triple(StatusInProgressBg, StatusInProgressText, Icons.Default.Sync)
+        status.contains("Diproses", ignoreCase = true) || status.contains("Proses", ignoreCase = true) || status.contains("Diteruskan", ignoreCase = true) -> Triple(StatusInProgressBg, StatusInProgressText, Icons.Default.Sync)
         status.contains("Selesai", ignoreCase = true) -> Triple(StatusResolvedBg, StatusResolvedText, Icons.Default.CheckCircle)
         else -> Triple(StatusUrgentBg, StatusUrgentText, Icons.Default.Info)
     }
@@ -136,6 +139,9 @@ fun UrgencyBadge(urgency: String, modifier: Modifier = Modifier) {
 
 fun getCategoryIcon(category: String): ImageVector {
     return when {
+        category.equals("Fasilitas Gedung", ignoreCase = true) -> Icons.Default.Domain
+        category.equals("Mobilisasi", ignoreCase = true) -> Icons.Default.LocalShipping
+        category.equals("Pelayanan", ignoreCase = true) -> Icons.Default.SupportAgent
         category.contains("Medis", ignoreCase = true) || category.contains("Dokter", ignoreCase = true) -> Icons.Default.MedicalServices
         category.contains("Perawat", ignoreCase = true) || category.contains("Kesehatan", ignoreCase = true) -> Icons.Default.LocalHospital
         category.contains("Farmasi", ignoreCase = true) || category.contains("Obat", ignoreCase = true) -> Icons.Default.Medication

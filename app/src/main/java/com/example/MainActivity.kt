@@ -1,6 +1,7 @@
 package com.example
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -14,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.components.AppBottomNavBar
@@ -67,6 +69,10 @@ fun MainApp(
 
     val formState by viewModel.formState.collectAsStateWithLifecycle()
     val isAdminMode by viewModel.isAdminMode.collectAsStateWithLifecycle()
+    val isSyncingFeed by viewModel.isSyncingFeed.collectAsStateWithLifecycle()
+    val syncStatusMessage by viewModel.syncStatusMessage.collectAsStateWithLifecycle()
+    val isSendingReply by viewModel.isSendingReply.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     var showAdminDialog by remember { mutableStateOf(false) }
 
@@ -106,6 +112,13 @@ fun MainApp(
                     },
                     onSelectCategory = { cat ->
                         viewModel.setCategoryFilter(cat)
+                    },
+                    isSyncingFeed = isSyncingFeed,
+                    syncStatusMessage = syncStatusMessage,
+                    onRefreshFeed = {
+                        viewModel.refreshFeed { _, msg ->
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        }
                     },
                     modifier = contentModifier
                 )
@@ -160,7 +173,12 @@ fun MainApp(
                     onSearchTicket = { ticket -> viewModel.selectTicket(ticket) },
                     chatInput = chatInput,
                     onChatInputChange = { viewModel.setChatMessageInput(it) },
-                    onSendMessage = { isStaff -> viewModel.sendDiscussionMessage(isStaff) },
+                    onSendMessage = { isStaff ->
+                        viewModel.sendDiscussionMessage(isStaff) { _, msg ->
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    isSendingReply = isSendingReply,
                     isAdminMode = isAdminMode,
                     onOpenAdminDialog = { showAdminDialog = true },
                     onSubmitRating = { rating, review ->
@@ -188,6 +206,12 @@ fun MainApp(
                     onArchiveTabChange = { viewModel.setArchiveTabFilter(it) },
                     onSelectComplaint = { ticket -> viewModel.selectTicket(ticket) },
                     onNavigate = { screen -> viewModel.navigateTo(screen) },
+                    isSyncingFeed = isSyncingFeed,
+                    onRefreshFeed = {
+                        viewModel.refreshFeed { _, msg ->
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        }
+                    },
                     modifier = contentModifier
                 )
             }

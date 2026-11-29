@@ -25,12 +25,14 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -79,6 +81,8 @@ fun ComplaintListScreen(
     onArchiveTabChange: (String) -> Unit,
     onSelectComplaint: (String) -> Unit,
     onNavigate: (AppScreen) -> Unit,
+    isSyncingFeed: Boolean = false,
+    onRefreshFeed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var modalDetailTarget by remember { mutableStateOf<ComplaintEntity?>(null) }
@@ -93,17 +97,47 @@ fun ComplaintListScreen(
         // Header
         item {
             Column {
-                Text(
-                    text = "Daftar Rinci Arsip & Pengaduan",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF0F172A)
-                )
-                Text(
-                    text = "Cari dan filter riwayat data pengaduan yang aktif maupun yang telah diarsipkan",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF64748B)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Papan Transparansi & Arsip",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF0F172A)
+                        )
+                        Text(
+                            text = "Pantau aduan aktif dari Google Sheet dan riwayat arsip",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF64748B)
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onRefreshFeed,
+                        enabled = !isSyncingFeed,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("btn_refresh_feed")
+                    ) {
+                        if (isSyncingFeed) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Muat Ulang Google Sheet",
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Muat Ulang", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(10.dp))
 

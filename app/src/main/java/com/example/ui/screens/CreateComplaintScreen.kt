@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,15 +22,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Send
@@ -38,12 +42,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -62,9 +67,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.model.HospitalCategory
+import com.example.data.model.SipanduPresets
 import com.example.data.model.UrgencyLevel
 import com.example.ui.components.getCategoryIcon
 import com.example.ui.viewmodel.AppScreen
@@ -95,17 +101,28 @@ fun CreateComplaintScreen(
     val context = LocalContext.current
     var showSuccessDialog by remember { mutableStateOf(false) }
     var generatedTicketResult by remember { mutableStateOf("") }
+    var successMessageSnapshot by remember { mutableStateOf("Laporan berhasil dikirim ke Google Sheet!") }
+    var aiReplySnapshot by remember { mutableStateOf<String?>(null) }
+    var showTemplateDropdown by remember { mutableStateOf(false) }
 
-    val commonLocations = listOf(
-        "IGD (Gawat Darurat)",
-        "Poliklinik Rawat Jalan",
-        "Rawat Inap Melati",
-        "Rawat Inap Mawar",
-        "Depo Farmasi Lt. 1",
-        "Loket Kasir & BPJS",
-        "Laboratorium & Radiologi",
-        "Area Parkir & Sekuriti"
-    )
+    val primaryCategories = SipanduPresets.primaryCategories
+    val commonLocations = SipanduPresets.ruanganList
+    val templatesForCategory = SipanduPresets.templateMasalah[formState.category].orEmpty()
+
+    fun applyRoomToDescription(newRoom: String) {
+        val currentDesc = formState.description
+        val updatedDesc = if (currentDesc.isNotBlank()) {
+            val baseText = if (currentDesc.contains(" di ruangan ")) {
+                currentDesc.substring(0, currentDesc.indexOf(" di ruangan "))
+            } else {
+                currentDesc
+            }
+            "$baseText di ruangan $newRoom"
+        } else {
+            null
+        }
+        onFormChange(null, null, newRoom, null, null, null, null, null, null, updatedDesc, null)
+    }
 
     LazyColumn(
         modifier = modifier
@@ -144,13 +161,13 @@ fun CreateComplaintScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "Formulir Pengaduan Pelayanan RSUD",
+                            text = "Formulir Pengaduan SIPANDU RSUD",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Text(
-                            text = "Aduan Anda langsung diterima Unit Pengaduan Masyarakat (UPM) & Tim Kendali Mutu RSUD.",
+                            text = "Laporan langsung terkirim ke Google Sheet RSUD Aeramo & ditindaklanjuti oleh Tim UPM.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                         )
@@ -197,9 +214,9 @@ fun CreateComplaintScreen(
 
                     Text(
                         text = if (formState.isAnonymous)
-                            "Identitas Anda tidak akan ditampilkan di sistem publik rumah sakit."
+                            "Identitas Anda tidak akan ditampilkan di Papan Transparansi."
                         else
-                            "Identitas membantu petugas mengonfirmasi status rekam medis dan penanganan langsung.",
+                            "Nama boleh dikosongkan jika ingin melapor sebagai Anonim.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -210,14 +227,8 @@ fun CreateComplaintScreen(
                         OutlinedTextField(
                             value = formState.reporterName,
                             onValueChange = { onFormChange(null, null, null, null, it, null, null, null, null, null, null) },
-                            label = { Text("Nama Lengkap Pelapor *") },
+                            label = { Text("Nama Anda (Boleh Anonim / Kosong)") },
                             placeholder = { Text("Contoh: Ahmad Subagyo") },
-                            isError = formState.errors.containsKey("reporterName"),
-                            supportingText = {
-                                formState.errors["reporterName"]?.let {
-                                    Text(text = it, color = MaterialTheme.colorScheme.error)
-                                }
-                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("input_reporter_name")
@@ -232,7 +243,7 @@ fun CreateComplaintScreen(
                             OutlinedTextField(
                                 value = formState.reporterPhone,
                                 onValueChange = { onFormChange(null, null, null, null, null, it, null, null, null, null, null) },
-                                label = { Text("No. WhatsApp / HP") },
+                                label = { Text("No. HP (Opsional)") },
                                 placeholder = { Text("0812xxxx") },
                                 isError = formState.errors.containsKey("reporterPhone"),
                                 supportingText = {
@@ -262,7 +273,7 @@ fun CreateComplaintScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "Pengaduan akan dikirim atas nama 'Anonim (Masyarakat)'. Petugas tetap dapat memberikan balasan resmi melalui kode tiket ini.",
+                                text = "Pengaduan akan dikirim sebagai 'Anonim' ke Google Sheet RSUD Aeramo.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(10.dp)
@@ -273,7 +284,7 @@ fun CreateComplaintScreen(
             }
         }
 
-        // Section 2: Kategori & Lokasi Unit
+        // Section 2: 3 Kategori Utama SIPANDU, Pintasan Masalah & Lokasi Ruangan
         item {
             ElevatedCard(
                 shape = RoundedCornerShape(16.dp),
@@ -284,44 +295,137 @@ fun CreateComplaintScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "Kategori Layanan yang Dikeluhkan *",
+                        text = "Pilih Kategori Pengaduan *",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
+                    // 3 Tombol Ikon Kategori Utama (Fasilitas Gedung, Mobilisasi, Pelayanan)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        HospitalCategory.values().forEach { cat ->
-                            val isSelected = formState.category == cat.displayName
+                        val categoryColors = mapOf(
+                            "Fasilitas Gedung" to Color(0xFF1D4ED8),
+                            "Mobilisasi" to Color(0xFF0F766E),
+                            "Pelayanan" to Color(0xFF6D28D9)
+                        )
+                        primaryCategories.forEach { catName ->
+                            val isSelected = formState.category == catName
+                            val accentColor = categoryColors[catName] ?: MaterialTheme.colorScheme.primary
                             Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (isSelected) accentColor.copy(alpha = 0.16f) else accentColor.copy(alpha = 0.06f),
+                                border = BorderStroke(
+                                    width = if (isSelected) 2.dp else 1.dp,
+                                    color = if (isSelected) accentColor else Color(0xFFE2E8F0)
+                                ),
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(20.dp))
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(16.dp))
                                     .clickable {
-                                        onFormChange(null, cat.displayName, null, null, null, null, null, null, null, null, null)
+                                        onFormChange(null, catName, null, null, null, null, null, null, null, null, null)
                                     }
+                                    .testTag("category_card_$catName")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(accentColor.copy(alpha = if (isSelected) 0.22f else 0.1f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = getCategoryIcon(catName),
+                                            contentDescription = catName,
+                                            tint = if (isSelected) accentColor else accentColor.copy(alpha = 0.7f),
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = catName.replace(" Gedung", ""),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        color = if (isSelected) accentColor else Color(0xFF475569),
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Pintasan Masalah Dropdown (matching _templateMasalah in main.dart)
+                    if (templatesForCategory.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color(0xFFF0F9FF),
+                                border = BorderStroke(1.5.dp, Color(0xFF0EA5E9).copy(alpha = 0.5f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { showTemplateDropdown = true }
+                                    .testTag("btn_problem_shortcut")
                             ) {
                                 Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                        Icon(
+                                            imageVector = Icons.Default.Bolt,
+                                            contentDescription = null,
+                                            tint = Color(0xFFF59E0B),
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "Pilih Pintasan Masalah (${formState.category})...",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF0369A1)
+                                        )
+                                    }
                                     Icon(
-                                        imageVector = getCategoryIcon(cat.displayName),
-                                        contentDescription = null,
-                                        tint = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(14.dp)
+                                        imageVector = Icons.Default.KeyboardArrowDown,
+                                        contentDescription = "Buka pilihan pintasan",
+                                        tint = Color(0xFF0EA5E9)
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = cat.displayName,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                }
+                            }
+
+                            DropdownMenu(
+                                expanded = showTemplateDropdown,
+                                onDismissRequest = { showTemplateDropdown = false },
+                                modifier = Modifier.fillMaxWidth(0.85f)
+                            ) {
+                                templatesForCategory.forEach { template ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = template,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        },
+                                        onClick = {
+                                            showTemplateDropdown = false
+                                            if (template != "Lainnya...") {
+                                                val roomSuffix = if (formState.location.isNotBlank()) " di ruangan ${formState.location}" else ""
+                                                val newText = "$template$roomSuffix"
+                                                val combinedDesc = if (formState.description.isBlank()) newText else "${formState.description}\n$newText"
+                                                onFormChange(null, null, null, null, null, null, null, null, null, combinedDesc, null)
+                                            }
+                                        }
                                     )
                                 }
                             }
@@ -331,7 +435,7 @@ fun CreateComplaintScreen(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     Text(
-                        text = "Lokasi Unit / Ruangan RSUD *",
+                        text = "Lokasi Unit / Ruangan RS *",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -340,34 +444,34 @@ fun CreateComplaintScreen(
                     OutlinedTextField(
                         value = formState.location,
                         onValueChange = { onFormChange(null, null, it, null, null, null, null, null, null, null, null) },
-                        label = { Text("Ruangan atau Poli Terkait") },
+                        label = { Text("Pilih atau ketik ruangan (Contoh: Bangsal Anggrek)") },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("input_location")
                     )
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
-                    // Location Quick Chips
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    // 14 Ruangan RS Chips (scrollable row matching main.dart)
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        commonLocations.forEach { loc ->
+                        items(commonLocations) { loc ->
+                            val isSelected = formState.location == loc
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (formState.location == loc) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        onFormChange(null, null, loc, null, null, null, null, null, null, null, null)
-                                    }
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { applyRoomToDescription(loc) }
                             ) {
                                 Text(
                                     text = loc,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                                 )
                             }
                         }
@@ -376,7 +480,7 @@ fun CreateComplaintScreen(
             }
         }
 
-        // Section 3: Tingkat Urgensi
+        // Section 3: Judul (Opsional) & Kronologi Detail
         item {
             ElevatedCard(
                 shape = RoundedCornerShape(16.dp),
@@ -387,7 +491,76 @@ fun CreateComplaintScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "Tingkat Urgensi Pengaduan *",
+                        text = "Uraian Pengaduan & Detail Keluhan *",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedTextField(
+                        value = formState.title,
+                        onValueChange = { onFormChange(it, null, null, null, null, null, null, null, null, null, null) },
+                        label = { Text("Judul Ringkas (Opsional)") },
+                        placeholder = { Text("Otomatis terisi dari detail jika dikosongkan") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("input_complaint_title")
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedTextField(
+                        value = formState.description,
+                        onValueChange = { onFormChange(null, null, null, null, null, null, null, null, null, it, null) },
+                        label = { Text("Pesan / Detail Laporan *") },
+                        placeholder = { Text("Ketikkan keluhan atau pilih pintasan masalah di atas...") },
+                        minLines = 4,
+                        isError = formState.errors.containsKey("description"),
+                        supportingText = {
+                            if (formState.errors.containsKey("description")) {
+                                Text(
+                                    text = formState.errors["description"] ?: "",
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            } else {
+                                Text("${formState.description.length} karakter (minimal 5)")
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("input_complaint_description")
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedTextField(
+                        value = formState.evidenceNote,
+                        onValueChange = { onFormChange(null, null, null, null, null, null, null, null, null, null, it) },
+                        label = { Text("Keterangan Tambahan (Opsional)") },
+                        placeholder = { Text("Contoh: Nomor kamar / jam kejadian") },
+                        leadingIcon = {
+                            Icon(imageVector = Icons.Default.AttachFile, contentDescription = null)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("input_evidence_note")
+                    )
+                }
+            }
+        }
+
+        // Section 4: Tingkat Urgensi
+        item {
+            ElevatedCard(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.elevatedCardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Tingkat Urgensi Penanganan",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -404,11 +577,11 @@ fun CreateComplaintScreen(
                                 .clickable {
                                     onFormChange(null, null, null, level.displayName, null, null, null, null, null, null, null)
                                 }
-                                .padding(vertical = 4.dp)
+                                .padding(vertical = 2.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(8.dp)
+                                modifier = Modifier.padding(6.dp)
                             ) {
                                 RadioButton(
                                     selected = isSelected,
@@ -436,77 +609,31 @@ fun CreateComplaintScreen(
             }
         }
 
-        // Section 4: Judul & Kronologi Detail
-        item {
-            ElevatedCard(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Uraian Pengaduan & Kronologi *",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    OutlinedTextField(
-                        value = formState.title,
-                        onValueChange = { onFormChange(it, null, null, null, null, null, null, null, null, null, null) },
-                        label = { Text("Judul Ringkas Keluhan *") },
-                        placeholder = { Text("Misal: Antrean Obat Sangat Lama di Depo Farmasi") },
-                        isError = formState.errors.containsKey("title"),
-                        supportingText = {
-                            formState.errors["title"]?.let {
-                                Text(text = it, color = MaterialTheme.colorScheme.error)
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("input_complaint_title")
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    OutlinedTextField(
-                        value = formState.description,
-                        onValueChange = { onFormChange(null, null, null, null, null, null, null, null, null, it, null) },
-                        label = { Text("Ceritakan Kronologi Kejadian Secara Jelas *") },
-                        placeholder = { Text("Jelaskan jam kejadian, petugas terkait, serta kendala yang dialami secara objektif...") },
-                        minLines = 4,
-                        isError = formState.errors.containsKey("description"),
-                        supportingText = {
-                            if (formState.errors.containsKey("description")) {
-                                Text(
-                                    text = formState.errors["description"] ?: "",
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            } else {
-                                Text("${formState.description.length} karakter (minimal 15)")
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("input_complaint_description")
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    OutlinedTextField(
-                        value = formState.evidenceNote,
-                        onValueChange = { onFormChange(null, null, null, null, null, null, null, null, null, null, it) },
-                        label = { Text("Bukti Pendukung / Keterangan Lampiran") },
-                        placeholder = { Text("Foto karcis antrean, struk kasir, lembar resep, dll.") },
-                        leadingIcon = {
-                            Icon(imageVector = Icons.Default.AttachFile, contentDescription = null)
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("input_evidence_note")
-                    )
+        // Error Banner (if Google Sheet POST failed)
+        if (!formState.submitError.isNullOrBlank()) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = formState.submitError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
         }
@@ -517,29 +644,46 @@ fun CreateComplaintScreen(
                 onClick = {
                     onSubmit { newTicket ->
                         generatedTicketResult = newTicket
+                        successMessageSnapshot = formState.submitSuccessMessage ?: "Laporan berhasil masuk ke Google Sheet!"
+                        aiReplySnapshot = formState.aiReply
                         showSuccessDialog = true
                     }
                 },
+                enabled = !formState.isSubmitting,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .height(54.dp)
                     .testTag("submit_complaint_button"),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary
                 )
             ) {
-                Icon(
-                    imageVector = Icons.Default.Send,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Kirim Pengaduan Sekarang",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
+                if (formState.isSubmitting) {
+                    CircularProgressIndicator(
+                        color = Color.White,
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.5.dp
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "Mengirim ke Google Sheet...",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.Send,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "KIRIM LAPORAN KE RSUD",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(16.dp))
         }
@@ -547,11 +691,13 @@ fun CreateComplaintScreen(
 
     // Success Submission Dialog
     if (showSuccessDialog) {
+        val displayMsg = formState.submitSuccessMessage ?: successMessageSnapshot
+        val displayAi = formState.aiReply ?: aiReplySnapshot
         AlertDialog(
             onDismissRequest = {
                 showSuccessDialog = false
                 onResetForm()
-                onNavigate(AppScreen.TRACK_TICKET)
+                onNavigate(AppScreen.MY_COMPLAINTS)
             },
             icon = {
                 Icon(
@@ -563,7 +709,7 @@ fun CreateComplaintScreen(
             },
             title = {
                 Text(
-                    text = "Pengaduan Berhasil Terkirim!",
+                    text = "Laporan Terkirim ke Google Sheet!",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -571,9 +717,24 @@ fun CreateComplaintScreen(
             text = {
                 Column {
                     Text(
-                        text = "Pengaduan Anda telah tercatat secara resmi di database RSUD. Silakan simpan nomor tiket berikut untuk melacak perkembangan penanganan:",
+                        text = displayMsg,
                         style = MaterialTheme.typography.bodySmall
                     )
+                    if (!displayAi.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Surface(
+                            color = Color(0xFFE0F2F1),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = displayAi,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF004D40),
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
                     Spacer(modifier = Modifier.height(12.dp))
                     Surface(
                         color = MaterialTheme.colorScheme.primaryContainer,
@@ -616,7 +777,7 @@ fun CreateComplaintScreen(
                     onClick = {
                         showSuccessDialog = false
                         onResetForm()
-                        onNavigate(AppScreen.TRACK_TICKET)
+                        onNavigate(AppScreen.MY_COMPLAINTS)
                     },
                     modifier = Modifier.testTag("dialog_track_ticket_button")
                 ) {
@@ -626,7 +787,7 @@ fun CreateComplaintScreen(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Lacak Aduan")
+                    Text("Lihat Papan Transparansi")
                 }
             },
             dismissButton = {

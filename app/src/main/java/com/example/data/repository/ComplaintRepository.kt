@@ -5,6 +5,7 @@ import com.example.data.local.ComplaintDao
 import com.example.data.local.ComplaintEntity
 import com.example.data.local.DiscussionEntity
 import com.example.data.remote.AppsScriptClient
+import com.example.data.remote.SubmitComplaintResponse
 import kotlinx.coroutines.flow.Flow
 
 class ComplaintRepository(private val complaintDao: ComplaintDao) {
@@ -67,6 +68,63 @@ class ComplaintRepository(private val complaintDao: ComplaintDao) {
         complaintDao.insertDiscussion(discussion)
     }
 
+    suspend fun replyToSheet(
+        webAppUrl: String,
+        ticketNumber: String,
+        senderName: String,
+        isHospitalStaff: Boolean,
+        message: String
+    ): Result<String> {
+        val remoteResult = AppsScriptClient.replyComplaint(
+            webAppUrl = webAppUrl,
+            id = ticketNumber,
+            pesan = message
+        )
+        return remoteResult.mapCatching { serverMsg ->
+            sendDiscussionMessage(ticketNumber, senderName, isHospitalStaff, message)
+            syncFeedFromAppsScript(webAppUrl)
+            serverMsg
+        }
+    }
+
+    suspend fun submitComplaintToSheet(
+        webAppUrl: String,
+        complaint: ComplaintEntity
+    ): Result<SubmitComplaintResponse> {
+        val fullDetail = buildString {
+            if (complaint.title.isNotBlank() &&
+                !complaint.description.startsWith(complaint.title, ignoreCase = true)
+            ) {
+                append(complaint.title)
+                append(" - ")
+            }
+            append(complaint.description)
+            if (complaint.evidenceNote.isNotBlank() &&
+                complaint.evidenceNote != "Foto resep / kartu antrean"
+            ) {
+                append("\n(Lampiran: ${complaint.evidenceNote})")
+            }
+        }.trim()
+
+        val remoteResult = AppsScriptClient.submitComplaint(
+            webAppUrl = webAppUrl,
+            nama = if (complaint.isAnonymous) "Anonim" else complaint.reporterName,
+            kategori = complaint.category,
+            ruangan = complaint.location,
+            detail = fullDetail
+        )
+
+        return remoteResult.onSuccess { response ->
+            val savedComplaint = if (!response.aiReply.isNullOrBlank()) {
+                complaint.copy(officialResponse = response.aiReply)
+            } else {
+                complaint
+            }
+            complaintDao.insertComplaint(savedComplaint)
+            syncFeedFromAppsScript(webAppUrl)
+        }
+    }
+
     suspend fun ensureSeedData() {
         if (complaintDao.countComplaints() == 0) {
             AppDatabase.populateInitialData(complaintDao)
@@ -80,7 +138,6 @@ class ComplaintRepository(private val complaintDao: ComplaintDao) {
         val fourteenDaysMillis = 14 * dayMillis
         val sixYearsMillis = 6L * 365L * dayMillis
 
-        // 1. arsipkanSetelah14Hari
         val activeAnswered = complaintDao.getAnsweredActiveComplaints()
         var archivedCount = 0
         for (item in activeAnswered) {
@@ -91,21 +148,47 @@ class ComplaintRepository(private val complaintDao: ComplaintDao) {
             }
         }
 
-        // 2. hapusPermanenSetelah6Tahun
         val cutoffTime = now - sixYearsMillis
         val deletedCount = complaintDao.deleteArchivedOlderThan(cutoffTime)
 
         return Pair(archivedCount, deletedCount)
     }
 
-    // Sync with Google Apps Script
-    suspend fun syncWithAppsScript(webAppUrl: String): Result<Int> {
-        val fetchResult = AppsScriptClient.fetchDashboardData(webAppUrl)
-        return fetchResult.mapCatching { fetchedList ->
-            if (fetchedList.isNotEmpty()) {
-                complaintDao.insertComplaints(fetchedList)
+    // Sync active feed (?action=getFeed) from Google Apps Script
+    suspend fun syncFeedFromAppsScript(webAppUrl: String): Result<Int> {
+        val fetchResult = AppsScriptClient.fetchFeed(webAppUrl)
+        return fetchResult.mapCatching { feedResult ->
+            if (feedResult.complaints.isNotEmpty()) {
+                complaintDao.deleteSampleActivePlaceholders()
+                complaintDao.insertComplaints(feedResult.complaints)
+                val groupedDiscussions = feedResult.discussions.groupBy { it.ticketNumber }
+                for ((ticketId, discussions) in groupedDiscussions) {
+                    complaintDao.deleteDiscussionsForTicket(ticketId)
+                    complaintDao.insertDiscussions(discussions)
+                }
             }
-            fetchedList.size
+            feedResult.complaints.size
         }
+    }
+
+    // Sync archive dashboard data from Google Apps Script
+    suspend fun syncWithAppsScript(webAppUrl: String): Result<Int> {
+        val feedCount = syncFeedFromAppsScript(webAppUrl).getOrElse { -1 }
+        val fetchResult = AppsScriptClient.fetchDashboardData(webAppUrl)
+        return fetchResult.fold(
+            onSuccess = { fetchedList ->
+                if (fetchedList.isNotEmpty()) {
+                    complaintDao.insertComplaints(fetchedList)
+                }
+                Result.success(fetchedList.size + if (feedCount > 0) feedCount else 0)
+            },
+            onFailure = { err ->
+                if (feedCount >= 0) {
+                    Result.success(feedCount)
+                } else {
+                    Result.failure(err)
+                }
+            }
+        )
     }
 }
