@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -65,6 +67,7 @@ import com.example.R
 import com.example.data.local.ComplaintEntity
 import com.example.data.model.HospitalCategory
 import com.example.data.model.SipanduPresets
+import com.example.security.SecurityGuard
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.UrgencyBadge
 import com.example.ui.components.getCategoryIcon
@@ -218,8 +221,18 @@ fun HomeScreen(
                             .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
                             .clickable {
-                                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:119"))
-                                context.startActivity(intent)
+                                SecurityGuard.validateExternalUrl("tel:119").fold(
+                                    onSuccess = { safeUri ->
+                                        try {
+                                            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse(safeUri)))
+                                        } catch (_: ActivityNotFoundException) {
+                                            Toast.makeText(context, "Aplikasi telepon tidak tersedia.", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    onFailure = { err ->
+                                        Toast.makeText(context, err.message ?: "Tautan diblokir.", Toast.LENGTH_SHORT).show()
+                                    }
+                                )
                             }
                             .testTag("call_igd_hotline"),
                         color = Color(0xFFFFEBEE),
@@ -301,8 +314,18 @@ fun HomeScreen(
                             .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
                             .clickable {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SipanduPresets.VIDEO_PANDUAN_URL))
-                                context.startActivity(intent)
+                                SecurityGuard.validateExternalUrl(SipanduPresets.VIDEO_PANDUAN_URL).fold(
+                                    onSuccess = { safeUrl ->
+                                        try {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
+                                        } catch (_: ActivityNotFoundException) {
+                                            Toast.makeText(context, "Browser tidak tersedia di perangkat.", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    onFailure = { err ->
+                                        Toast.makeText(context, err.message ?: "Tautan diblokir demi keamanan.", Toast.LENGTH_SHORT).show()
+                                    }
+                                )
                             }
                             .testTag("action_video_panduan"),
                         color = Color(0xFFE0F2FE),

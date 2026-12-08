@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -160,6 +161,7 @@ fun AppTopHeader(
     isAdminMode: Boolean,
     onToggleAdmin: () -> Unit,
     onOpenInfo: () -> Unit,
+    onOpenSecurityCenter: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     TopAppBar(
@@ -225,6 +227,17 @@ fun AppTopHeader(
                         color = if (isAdminMode) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+
+            IconButton(
+                onClick = onOpenSecurityCenter,
+                modifier = Modifier.testTag("security_center_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.VerifiedUser,
+                    contentDescription = "Pusat Perlindungan Siber",
+                    tint = Color(0xFF059669)
+                )
             }
 
             IconButton(

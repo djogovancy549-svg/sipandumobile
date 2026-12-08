@@ -2,12 +2,15 @@ package com.example.data.remote
 
 import com.example.data.local.ComplaintEntity
 import com.example.data.local.DiscussionEntity
+import com.example.security.SecurityGuard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionSpec
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -34,14 +37,27 @@ object AppsScriptClient {
         .writeTimeout(20, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
+        .cache(null)
+        .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
+        .addNetworkInterceptor { chain ->
+            val request = chain.request()
+            if (!request.isHttps) {
+                throw IOException("Koneksi non-HTTPS diblokir oleh kebijakan keamanan.")
+            }
+            val host = request.url.host
+            if (!SecurityGuard.isAllowedRedirectHost(host)) {
+                if (host.contains("accounts.google.com", ignoreCase = true)) {
+                    throw IOException("Web App Apps Script meminta login Google. Pastikan akses deployment diatur ke 'Anyone'.")
+                }
+                throw IOException("Redirect ke domain tidak tepercaya ($host) diblokir demi keamanan.")
+            }
+            chain.proceed(request)
+        }
         .build()
 
     private fun validateUrl(webAppUrl: String): String {
-        val cleanUrl = webAppUrl.trim().ifBlank { DEFAULT_APPS_SCRIPT_URL }
-        if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
-            throw IllegalArgumentException("URL harus diawali dengan https://")
-        }
-        return cleanUrl
+        val candidate = webAppUrl.trim().ifBlank { DEFAULT_APPS_SCRIPT_URL }
+        return SecurityGuard.validateAppsScriptUrl(candidate).getOrThrow()
     }
 
     private fun currentBulanTahun(): String {
@@ -57,18 +73,20 @@ object AppsScriptClient {
             upper.contains("DITOLAK") -> "Tidak Memenuhi Kriteria"
             upper.contains("MENUNGGU") -> "Menunggu Verifikasi"
             upper.contains("PROSES") -> "Sedang Diproses"
-            rawStatus.isNotBlank() -> rawStatus.trim()
+            rawStatus.isNotBlank() -> SecurityGuard.sanitizeText(rawStatus, 60)
             else -> "Sedang Diproses"
         }
     }
 
     internal fun extractLocationAndMessage(rawPesan: String): Pair<String, String> {
-        val trimmed = rawPesan.trim()
+        val trimmed = SecurityGuard.sanitizeText(rawPesan, SecurityGuard.MAX_DESCRIPTION_LENGTH + 120)
         val regex = Regex("""^\[Lokasi:\s*(.*?)\]\s*(.*)$""", RegexOption.DOT_MATCHES_ALL)
         val match = regex.find(trimmed)
         return if (match != null) {
-            val loc = match.groupValues[1].trim().ifBlank { "Tidak Disebutkan" }
-            val body = match.groupValues[2].trim().ifBlank { trimmed }
+            val loc = SecurityGuard.sanitizeText(match.groupValues[1], SecurityGuard.MAX_LOCATION_LENGTH)
+                .ifBlank { "Tidak Disebutkan" }
+            val body = SecurityGuard.sanitizeText(match.groupValues[2], SecurityGuard.MAX_DESCRIPTION_LENGTH)
+                .ifBlank { trimmed }
             loc to body
         } else {
             "RSUD Aeramo" to trimmed
@@ -86,8 +104,11 @@ object AppsScriptClient {
         return chunks.mapIndexed { index, item ->
             val match = regExp.find(item)
             if (match != null) {
-                val dateLabel = match.groupValues[1].trim()
-                val rawBody = match.groupValues[2].split(" | IMG: ")[0].trim()
+                val dateLabel = SecurityGuard.sanitizeText(match.groupValues[1], 40)
+                val rawBody = SecurityGuard.sanitizeText(
+                    match.groupValues[2].split(" | IMG: ")[0],
+                    SecurityGuard.MAX_REPLY_LENGTH
+                )
                 val parsedTs = runCatching {
                     dateFormat.parse(dateLabel)?.time
                 }.getOrNull() ?: (baseTime + index * 60_000L)
@@ -96,7 +117,7 @@ object AppsScriptClient {
                     ticketNumber = ticketNumber,
                     senderName = if (dateLabel.isNotBlank()) "Tanggapan RS ($dateLabel)" else "Petugas RSUD",
                     isHospitalStaff = true,
-                    message = rawBody.ifBlank { item },
+                    message = rawBody.ifBlank { SecurityGuard.sanitizeText(item, SecurityGuard.MAX_REPLY_LENGTH) },
                     timestamp = parsedTs
                 )
             } else {
@@ -104,7 +125,7 @@ object AppsScriptClient {
                     ticketNumber = ticketNumber,
                     senderName = "Tanggapan RSUD",
                     isHospitalStaff = true,
-                    message = item.split(" | IMG: ")[0].trim(),
+                    message = SecurityGuard.sanitizeText(item.split(" | IMG: ")[0], SecurityGuard.MAX_REPLY_LENGTH),
                     timestamp = baseTime + index * 60_000L
                 )
             }
@@ -120,10 +141,23 @@ object AppsScriptClient {
     ): Result<SubmitComplaintResponse> = withContext(Dispatchers.IO) {
         try {
             val cleanUrl = validateUrl(webAppUrl)
-            val effectiveName = nama.trim().ifBlank { "Anonim" }
-            val effectiveCategory = kategori.trim().ifBlank { "Umum" }
-            val effectiveRoom = ruangan.trim().ifBlank { "Tidak Disebutkan" }
-            val formattedLaporan = "[Lokasi: $effectiveRoom]\n\n${detail.trim()}"
+            val effectiveName = SecurityGuard.sanitizeForSheet(
+                nama.trim().ifBlank { "Anonim" },
+                SecurityGuard.MAX_NAME_LENGTH
+            )
+            val effectiveCategory = SecurityGuard.sanitizeForSheet(
+                kategori.trim().ifBlank { "Umum" },
+                SecurityGuard.MAX_TITLE_LENGTH
+            )
+            val effectiveRoom = SecurityGuard.sanitizeText(
+                ruangan.trim().ifBlank { "Tidak Disebutkan" },
+                SecurityGuard.MAX_LOCATION_LENGTH
+            )
+            val cleanDetail = SecurityGuard.sanitizeText(detail, SecurityGuard.MAX_DESCRIPTION_LENGTH)
+            val formattedLaporan = SecurityGuard.sanitizeForSheet(
+                "[Lokasi: $effectiveRoom]\n\n$cleanDetail",
+                SecurityGuard.MAX_DESCRIPTION_LENGTH + 120
+            )
 
             val formBody = FormBody.Builder()
                 .add("action", "submit")
@@ -137,13 +171,14 @@ object AppsScriptClient {
                 .url(cleanUrl)
                 .post(formBody)
                 .header("Accept", "application/json")
+                .header("Cache-Control", "no-store")
                 .build()
 
             client.newCall(request).execute().use { response ->
                 val finalHost = response.request.url.host
-                if (finalHost.contains("accounts.google.com", ignoreCase = true)) {
+                if (!SecurityGuard.isAllowedRedirectHost(finalHost)) {
                     return@withContext Result.failure(
-                        Exception("Web App Apps Script meminta login Google. Pastikan akses deployment diatur ke 'Anyone'.")
+                        Exception("Koneksi diarahkan ke host tidak dikenal dan diblokir demi keamanan.")
                     )
                 }
 
@@ -165,11 +200,19 @@ object AppsScriptClient {
                     val json = JSONObject(responseBody)
                     val status = json.optString("status", "")
                     if (status.equals("success", ignoreCase = true) || json.optBoolean("success", false)) {
-                        val msg = json.optString("message", "Laporan berhasil dikirim ke Google Sheet!")
-                        val aiReply = json.optString("ai_reply", "").takeIf { it.isNotBlank() && it != "null" }
+                        val msg = SecurityGuard.sanitizeText(
+                            json.optString("message", "Laporan berhasil dikirim ke Google Sheet!"),
+                            300
+                        )
+                        val aiReply = json.optString("ai_reply", "")
+                            .takeIf { it.isNotBlank() && it != "null" }
+                            ?.let { SecurityGuard.sanitizeText(it, SecurityGuard.MAX_REPLY_LENGTH) }
                         Result.success(SubmitComplaintResponse("success", msg, aiReply))
                     } else {
-                        val errMsg = json.optString("message", json.optString("error", "Gagal memproses data di server."))
+                        val errMsg = SecurityGuard.sanitizeText(
+                            json.optString("message", json.optString("error", "Gagal memproses data di server.")),
+                            300
+                        )
                         Result.failure(Exception(errMsg))
                     }
                 } catch (_: Exception) {
@@ -199,23 +242,27 @@ object AppsScriptClient {
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
             val cleanUrl = validateUrl(webAppUrl)
+            val cleanId = SecurityGuard.sanitizeText(id, 40)
+            val cleanPesan = SecurityGuard.sanitizeForSheet(pesan, SecurityGuard.MAX_REPLY_LENGTH)
+
             val formBody = FormBody.Builder()
                 .add("action", "reply")
-                .add("id", id.trim())
-                .add("pesan", pesan.trim())
+                .add("id", cleanId)
+                .add("pesan", cleanPesan)
                 .build()
 
             val request = Request.Builder()
                 .url(cleanUrl)
                 .post(formBody)
                 .header("Accept", "application/json")
+                .header("Cache-Control", "no-store")
                 .build()
 
             client.newCall(request).execute().use { response ->
                 val finalHost = response.request.url.host
-                if (finalHost.contains("accounts.google.com", ignoreCase = true)) {
+                if (!SecurityGuard.isAllowedRedirectHost(finalHost)) {
                     return@withContext Result.failure(
-                        Exception("Web App Apps Script meminta login Google. Pastikan akses deployment diatur ke 'Anyone'.")
+                        Exception("Koneksi diarahkan ke host tidak dikenal dan diblokir demi keamanan.")
                     )
                 }
 
@@ -228,10 +275,13 @@ object AppsScriptClient {
                         val json = JSONObject(responseBody)
                         val status = json.optString("status", "")
                         if (status.equals("error", ignoreCase = true)) {
-                            val errMsg = json.optString("message", "Gagal mengirim balasan.")
+                            val errMsg = SecurityGuard.sanitizeText(
+                                json.optString("message", "Gagal mengirim balasan."),
+                                300
+                            )
                             return@withContext Result.failure(Exception(errMsg))
                         }
-                        val msg = json.optString("message", "")
+                        val msg = SecurityGuard.sanitizeText(json.optString("message", ""), 300)
                         if (msg.isNotBlank()) return@withContext Result.success(msg)
                     } catch (_: Exception) {
                         if (responseBody.contains("ServiceLogin", ignoreCase = true)) {
@@ -255,6 +305,7 @@ object AppsScriptClient {
                 .url(feedUrl)
                 .get()
                 .header("Accept", "application/json")
+                .header("Cache-Control", "no-store")
                 .build()
 
             client.newCall(request).execute().use { response ->
@@ -270,7 +321,10 @@ object AppsScriptClient {
                 val json = JSONObject(responseBody)
                 val statusStr = json.optString("status", "")
                 if (!statusStr.equals("success", ignoreCase = true)) {
-                    val errorMsg = json.optString("message", "Gagal memuat papan transparansi")
+                    val errorMsg = SecurityGuard.sanitizeText(
+                        json.optString("message", "Gagal memuat papan transparansi"),
+                        300
+                    )
                     return@withContext Result.failure(Exception(errorMsg))
                 }
 
@@ -287,14 +341,20 @@ object AppsScriptClient {
 
                 for (i in 0 until dataArray.length()) {
                     val item = dataArray.optJSONObject(i) ?: continue
-                    val rawId = item.optString("id", "").trim()
+                    val rawId = SecurityGuard.sanitizeText(item.optString("id", ""), 40)
                     val id = rawId.ifBlank { "SHEET-${i + 1}" }
 
-                    val rawNama = item.optString("nama", "").trim()
+                    val rawNama = SecurityGuard.sanitizeText(item.optString("nama", ""), SecurityGuard.MAX_NAME_LENGTH)
                     val isAnon = rawNama.isBlank() || rawNama.equals("Anonim", ignoreCase = true)
                     val nama = if (isAnon) "Anonim" else rawNama
-                    val kategori = item.optString("kategori", "Umum").trim().ifBlank { "Umum" }
-                    val rawPesan = item.optString("pesan", "").trim()
+                    val kategori = SecurityGuard.sanitizeText(
+                        item.optString("kategori", "Umum"),
+                        SecurityGuard.MAX_TITLE_LENGTH
+                    ).ifBlank { "Umum" }
+                    val rawPesan = SecurityGuard.sanitizeText(
+                        item.optString("pesan", ""),
+                        SecurityGuard.MAX_DESCRIPTION_LENGTH + 120
+                    )
                     val (location, cleanMessage) = extractLocationAndMessage(rawPesan)
 
                     val firstLine = cleanMessage.lines().firstOrNull { it.isNotBlank() } ?: cleanMessage
@@ -302,9 +362,10 @@ object AppsScriptClient {
 
                     val rawStatus = item.optString("status", "PROSES")
                     val mappedStatus = mapSheetStatus(rawStatus)
-                    val rawJawaban = item.optString("jawaban", "")
-                        .replace("\\n\\n", "\n\n")
-                        .trim()
+                    val rawJawaban = SecurityGuard.sanitizeText(
+                        item.optString("jawaban", "").replace("\\n\\n", "\n\n"),
+                        SecurityGuard.MAX_DESCRIPTION_LENGTH
+                    )
 
                     val itemTimestamp = now - (i * 60_000L)
                     complaints.add(
@@ -349,6 +410,7 @@ object AppsScriptClient {
             val request = Request.Builder()
                 .url(cleanUrl)
                 .header("Accept", "application/json")
+                .header("Cache-Control", "no-store")
                 .build()
 
             client.newCall(request).execute().use { response ->
@@ -364,7 +426,10 @@ object AppsScriptClient {
                 val json = JSONObject(responseBody)
                 val success = json.optBoolean("success", false)
                 if (!success) {
-                    val errorMsg = json.optString("error", "Gagal memuat data dari spreadsheet")
+                    val errorMsg = SecurityGuard.sanitizeText(
+                        json.optString("error", "Gagal memuat data dari spreadsheet"),
+                        300
+                    )
                     return@withContext Result.failure(Exception(errorMsg))
                 }
 
@@ -373,16 +438,22 @@ object AppsScriptClient {
 
                 for (i in 0 until tableArray.length()) {
                     val item = tableArray.getJSONObject(i)
-                    val id = item.optString("id", "")
+                    val id = SecurityGuard.sanitizeText(item.optString("id", ""), 40)
                     if (id.isBlank()) continue
 
-                    val nama = item.optString("nama", "Anonim")
-                    val jenisAduan = item.optString("jenisAduan", "Lainnya")
-                    val hal = item.optString("hal", "")
-                    val isi = item.optString("isi", "")
-                    val jenisJawaban = item.optString("jenisJawaban", "")
-                    val jawaban = item.optString("jawaban", "")
-                    val bulanTahun = item.optString("bulanTahun", "")
+                    val nama = SecurityGuard.sanitizeText(
+                        item.optString("nama", "Anonim"),
+                        SecurityGuard.MAX_NAME_LENGTH
+                    ).ifBlank { "Anonim" }
+                    val jenisAduan = SecurityGuard.sanitizeText(
+                        item.optString("jenisAduan", "Lainnya"),
+                        SecurityGuard.MAX_TITLE_LENGTH
+                    ).ifBlank { "Lainnya" }
+                    val hal = SecurityGuard.sanitizeText(item.optString("hal", ""), SecurityGuard.MAX_TITLE_LENGTH)
+                    val isi = SecurityGuard.sanitizeText(item.optString("isi", ""), SecurityGuard.MAX_DESCRIPTION_LENGTH)
+                    val jenisJawaban = SecurityGuard.sanitizeText(item.optString("jenisJawaban", ""), 60)
+                    val jawaban = SecurityGuard.sanitizeText(item.optString("jawaban", ""), SecurityGuard.MAX_DESCRIPTION_LENGTH)
+                    val bulanTahun = SecurityGuard.sanitizeText(item.optString("bulanTahun", ""), 30)
                     val tanggalRaw = item.optLong("tanggalRaw", System.currentTimeMillis())
 
                     list.add(

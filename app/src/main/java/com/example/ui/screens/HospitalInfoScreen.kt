@@ -1,7 +1,10 @@
 package com.example.ui.screens
 
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -59,9 +62,32 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.security.SecurityGuard
+
+private fun launchSafeExternalIntent(
+    context: Context,
+    action: String,
+    rawUri: String
+) {
+    SecurityGuard.validateExternalUrl(rawUri).fold(
+        onSuccess = { safeUri ->
+            try {
+                context.startActivity(Intent(action, Uri.parse(safeUri)))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(context, "Aplikasi pendukung tidak ditemukan.", Toast.LENGTH_SHORT).show()
+            }
+        },
+        onFailure = { err ->
+            Toast.makeText(context, err.message ?: "Tautan diblokir demi keamanan.", Toast.LENGTH_SHORT).show()
+        }
+    )
+}
 
 @Composable
-fun HospitalInfoScreen(modifier: Modifier = Modifier) {
+fun HospitalInfoScreen(
+    onOpenSecurityCenter: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
     val context = LocalContext.current
 
     LazyColumn(
@@ -197,8 +223,7 @@ fun HospitalInfoScreen(modifier: Modifier = Modifier) {
                         title = "Hotline Darurat IGD 24 Jam",
                         subtitle = "Telepon: 119 / (021) 8899-7711",
                         onClick = {
-                            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:119"))
-                            context.startActivity(intent)
+                            launchSafeExternalIntent(context, Intent.ACTION_DIAL, "tel:119")
                         }
                     )
 
@@ -209,8 +234,7 @@ fun HospitalInfoScreen(modifier: Modifier = Modifier) {
                         title = "WhatsApp Humas & UPM RSUD",
                         subtitle = "Chat: 0812-3456-7890 (Hari Kerja)",
                         onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/6281234567890"))
-                            context.startActivity(intent)
+                            launchSafeExternalIntent(context, Intent.ACTION_VIEW, "https://wa.me/6281234567890")
                         }
                     )
 
@@ -221,8 +245,7 @@ fun HospitalInfoScreen(modifier: Modifier = Modifier) {
                         title = "Email Resmi Pengaduan",
                         subtitle = "pengaduan@rsud-sehat.go.id",
                         onClick = {
-                            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:pengaduan@rsud-sehat.go.id"))
-                            context.startActivity(intent)
+                            launchSafeExternalIntent(context, Intent.ACTION_SENDTO, "mailto:pengaduan@rsud-sehat.go.id")
                         }
                     )
 
@@ -233,8 +256,7 @@ fun HospitalInfoScreen(modifier: Modifier = Modifier) {
                         title = "Portal Nasional SP4N-LAPOR!",
                         subtitle = "https://www.lapor.go.id",
                         onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.lapor.go.id"))
-                            context.startActivity(intent)
+                            launchSafeExternalIntent(context, Intent.ACTION_VIEW, "https://www.lapor.go.id")
                         }
                     )
 
@@ -245,9 +267,21 @@ fun HospitalInfoScreen(modifier: Modifier = Modifier) {
                         title = "Video Panduan Pengaduan SIPANDU",
                         subtitle = "https://videopengaduan.pages.dev",
                         onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(com.example.data.model.SipanduPresets.VIDEO_PANDUAN_URL))
-                            context.startActivity(intent)
+                            launchSafeExternalIntent(
+                                context,
+                                Intent.ACTION_VIEW,
+                                com.example.data.model.SipanduPresets.VIDEO_PANDUAN_URL
+                            )
                         }
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    ContactItem(
+                        icon = Icons.Default.Security,
+                        title = "Pusat Perlindungan Siber & Privasi",
+                        subtitle = "Audit HTTPS, Anti-Injeksi, PIN Petugas & Anti-Screenshot",
+                        onClick = onOpenSecurityCenter
                     )
                 }
             }

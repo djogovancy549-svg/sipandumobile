@@ -13,6 +13,10 @@ import com.example.data.model.SipanduPresets
 import com.example.data.model.UrgencyLevel
 import com.example.data.remote.AppsScriptClient
 import com.example.data.repository.ComplaintRepository
+import com.example.security.AdminSecurityManager
+import com.example.security.PinVerificationResult
+import com.example.security.SecurityAuditReport
+import com.example.security.SecurityGuard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,6 +72,7 @@ data class CreateFormState(
 class ComplaintViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository: ComplaintRepository
+    private val securityManager = AdminSecurityManager(application)
 
     // Google Apps Script Connection URL (Live RSUD Aeramo SIPANDU Sheet)
     private val _appsScriptUrl = MutableStateFlow(AppsScriptClient.DEFAULT_APPS_SCRIPT_URL)
@@ -78,6 +83,24 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _syncStatusMessage = MutableStateFlow<String?>(null)
     val syncStatusMessage: StateFlow<String?> = _syncStatusMessage.asStateFlow()
+
+    private val _isAdminPinConfigured = MutableStateFlow(securityManager.isPinConfigured())
+    val isAdminPinConfigured: StateFlow<Boolean> = _isAdminPinConfigured.asStateFlow()
+
+    private val _isScreenPrivacyEnabled = MutableStateFlow(securityManager.isScreenPrivacyEnabled())
+    val isScreenPrivacyEnabled: StateFlow<Boolean> = _isScreenPrivacyEnabled.asStateFlow()
+
+    private val _adminLockoutSeconds = MutableStateFlow(securityManager.getLockoutRemainingSeconds())
+    val adminLockoutSeconds: StateFlow<Long> = _adminLockoutSeconds.asStateFlow()
+
+    private val _securityAuditReport = MutableStateFlow(
+        SecurityGuard.runSecurityAudit(
+            context = application,
+            isAdminPinConfigured = securityManager.isPinConfigured(),
+            isScreenPrivacyEnabled = securityManager.isScreenPrivacyEnabled()
+        )
+    )
+    val securityAuditReport: StateFlow<SecurityAuditReport> = _securityAuditReport.asStateFlow()
 
     init {
         val database = AppDatabase.getDatabase(application, viewModelScope)
@@ -264,7 +287,10 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Pair(emptyList(), PivotRow("", 0, 0, 0, 0, 0)))
 
     fun setAppsScriptUrl(url: String) {
-        _appsScriptUrl.value = url.trim().ifBlank { AppsScriptClient.DEFAULT_APPS_SCRIPT_URL }
+        val candidate = url.trim().ifBlank { AppsScriptClient.DEFAULT_APPS_SCRIPT_URL }
+        SecurityGuard.validateAppsScriptUrl(candidate).onSuccess { validated ->
+            _appsScriptUrl.value = validated
+        }
     }
 
     private suspend fun refreshFeedInternal(silent: Boolean): Result<Int> {
@@ -312,8 +338,12 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
 
     // Apps Script Sync
     fun syncWithAppsScript(url: String, onResult: (Boolean, String) -> Unit) {
+        val validatedUrl = SecurityGuard.validateAppsScriptUrl(url).getOrElse { err ->
+            onResult(false, err.message ?: "URL Google Apps Script tidak valid.")
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
-            val result = repository.syncWithAppsScript(url)
+            val result = repository.syncWithAppsScript(validatedUrl)
             withContext(Dispatchers.Main) {
                 result.fold(
                     onSuccess = { count ->
@@ -368,8 +398,16 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
         onResult: ((Boolean, String) -> Unit)? = null
     ) {
         val ticket = _selectedTicketNumber.value ?: return
-        val message = _chatMessageInput.value.trim()
-        if (message.isBlank() || _isSendingReply.value) return
+        val sanitizedMessage = SecurityGuard.sanitizeForSheet(
+            _chatMessageInput.value,
+            SecurityGuard.MAX_REPLY_LENGTH
+        )
+        if (sanitizedMessage.isBlank() || _isSendingReply.value) return
+
+        SecurityGuard.checkReplyRateLimit().onFailure { err ->
+            onResult?.invoke(false, err.message ?: "Tunggu beberapa saat sebelum membalas.")
+            return
+        }
 
         val complaint = selectedComplaint.value
         val sender = if (isStaff) "Petugas UPM RSUD" else (complaint?.reporterName?.ifBlank { "Pelapor" } ?: "Pelapor")
@@ -381,12 +419,13 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
                 ticketNumber = ticket,
                 senderName = sender,
                 isHospitalStaff = isStaff,
-                message = message
+                message = sanitizedMessage
             )
             _isSendingReply.value = false
             withContext(Dispatchers.Main) {
                 result.fold(
                     onSuccess = { msg ->
+                        SecurityGuard.recordReplySuccess()
                         _chatMessageInput.value = ""
                         onResult?.invoke(true, msg)
                     },
@@ -436,11 +475,19 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
         val current = _formState.value
         if (current.isSubmitting) return
 
+        SecurityGuard.checkSubmitRateLimit().onFailure { err ->
+            _formState.value = current.copy(submitError = err.message)
+            return
+        }
+
+        val cleanDescription = SecurityGuard.sanitizeText(current.description, SecurityGuard.MAX_DESCRIPTION_LENGTH)
+        val cleanPhone = SecurityGuard.sanitizeText(current.reporterPhone, SecurityGuard.MAX_PHONE_LENGTH)
+
         val errors = mutableMapOf<String, String>()
-        if (current.description.trim().length < 5) {
+        if (cleanDescription.length < 5) {
             errors["description"] = "Pesan / detail keluhan minimal 5 karakter"
         }
-        if (current.reporterPhone.trim().isNotBlank() && current.reporterPhone.trim().length < 9) {
+        if (cleanPhone.isNotBlank() && cleanPhone.length < 9) {
             errors["reporterPhone"] = "Nomor kontak minimal 9 digit"
         }
 
@@ -453,10 +500,12 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
         val randomSuffix = Random.nextInt(1000, 9999)
         val generatedTicket = "RSUD-$datePrefix-$randomSuffix"
 
-        val isEffectivelyAnonymous = current.isAnonymous || current.reporterName.trim().isBlank()
-        val effectiveName = if (isEffectivelyAnonymous) "Anonim" else current.reporterName.trim()
-        val effectiveTitle = current.title.trim().ifBlank {
-            val firstLine = current.description.trim().lines().firstOrNull { it.isNotBlank() } ?: current.description.trim()
+        val cleanReporterName = SecurityGuard.sanitizeForSheet(current.reporterName, SecurityGuard.MAX_NAME_LENGTH)
+        val isEffectivelyAnonymous = current.isAnonymous || cleanReporterName.isBlank()
+        val effectiveName = if (isEffectivelyAnonymous) "Anonim" else cleanReporterName
+        val cleanTitleInput = SecurityGuard.sanitizeText(current.title, SecurityGuard.MAX_TITLE_LENGTH)
+        val effectiveTitle = cleanTitleInput.ifBlank {
+            val firstLine = cleanDescription.lines().firstOrNull { it.isNotBlank() } ?: cleanDescription
             if (firstLine.length > 65) firstLine.take(62) + "..." else firstLine
         }
 
@@ -467,23 +516,23 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
         val newComplaint = ComplaintEntity(
             ticketNumber = generatedTicket,
             reporterName = effectiveName,
-            category = current.category,
+            category = SecurityGuard.sanitizeForSheet(current.category, SecurityGuard.MAX_TITLE_LENGTH),
             title = effectiveTitle,
-            description = current.description.trim(),
+            description = cleanDescription,
             responseType = "",
             officialResponse = "Laporan telah berhasil masuk ke server Google Sheet RSUD Aeramo dan sedang diproses petugas.",
             timeStamp = System.currentTimeMillis(),
             bulanTahun = currentBulanTahun,
             isArchived = false,
-            location = current.location.trim().ifBlank { "Tidak Disebutkan" },
+            location = SecurityGuard.sanitizeText(current.location, SecurityGuard.MAX_LOCATION_LENGTH).ifBlank { "Tidak Disebutkan" },
             urgency = current.urgency,
             incidentDate = current.incidentDate,
             incidentTime = current.incidentTime,
-            reporterPhone = current.reporterPhone.trim(),
-            reporterEmail = current.reporterEmail.trim(),
-            medicalRecordNumber = current.medicalRecordNumber.trim(),
+            reporterPhone = cleanPhone,
+            reporterEmail = SecurityGuard.sanitizeText(current.reporterEmail, 80),
+            medicalRecordNumber = SecurityGuard.sanitizeText(current.medicalRecordNumber, SecurityGuard.MAX_MRN_LENGTH),
             isAnonymous = isEffectivelyAnonymous,
-            evidenceNote = current.evidenceNote.trim(),
+            evidenceNote = SecurityGuard.sanitizeText(current.evidenceNote, SecurityGuard.MAX_EVIDENCE_LENGTH),
             status = ComplaintStatus.SEDANG_DIPROSES.displayName,
             assignedUnit = "Unit Pengaduan Masyarakat (UPM) RSUD",
             createdAt = System.currentTimeMillis(),
@@ -497,6 +546,7 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
             withContext(Dispatchers.Main) {
                 result.fold(
                     onSuccess = { response ->
+                        SecurityGuard.recordSubmitSuccess()
                         _formState.value = CreateFormState(
                             createdTicket = generatedTicket,
                             submitSuccessMessage = response.message,
@@ -524,11 +574,59 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    // Admin Mode
+    // Admin Mode & Cyber Security Controls
     private val _isAdminMode = MutableStateFlow(false)
     val isAdminMode: StateFlow<Boolean> = _isAdminMode.asStateFlow()
 
-    fun toggleAdminMode() { _isAdminMode.value = !_isAdminMode.value }
+    fun lockAdminMode() {
+        _isAdminMode.value = false
+    }
+
+    fun configureAdminPin(pin: String): Result<Unit> {
+        val result = securityManager.configurePin(pin)
+        result.onSuccess {
+            _isAdminPinConfigured.value = true
+            _isAdminMode.value = true
+            _adminLockoutSeconds.value = 0L
+            refreshSecurityAudit()
+        }
+        return result
+    }
+
+    fun unlockAdminMode(pin: String): PinVerificationResult {
+        val result = securityManager.verifyPin(pin)
+        when (result) {
+            is PinVerificationResult.Success -> {
+                _isAdminMode.value = true
+                _adminLockoutSeconds.value = 0L
+            }
+            is PinVerificationResult.LockedOut -> {
+                _adminLockoutSeconds.value = result.remainingSeconds
+            }
+            else -> {
+                _adminLockoutSeconds.value = securityManager.getLockoutRemainingSeconds()
+            }
+        }
+        return result
+    }
+
+    fun refreshLockoutStatus() {
+        _adminLockoutSeconds.value = securityManager.getLockoutRemainingSeconds()
+    }
+
+    fun toggleScreenPrivacy(enabled: Boolean) {
+        securityManager.setScreenPrivacyEnabled(enabled)
+        _isScreenPrivacyEnabled.value = enabled
+        refreshSecurityAudit()
+    }
+
+    fun refreshSecurityAudit() {
+        _securityAuditReport.value = SecurityGuard.runSecurityAudit(
+            context = getApplication(),
+            isAdminPinConfigured = securityManager.isPinConfigured(),
+            isScreenPrivacyEnabled = securityManager.isScreenPrivacyEnabled()
+        )
+    }
 
     fun updateComplaintByAdmin(
         ticketNumber: String,
@@ -536,22 +634,25 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
         newUnit: String,
         responseContent: String
     ) {
+        if (!_isAdminMode.value) return
         val current = selectedComplaint.value ?: return
+        val cleanResponse = SecurityGuard.sanitizeText(responseContent, SecurityGuard.MAX_DESCRIPTION_LENGTH)
+        val cleanUnit = SecurityGuard.sanitizeText(newUnit, SecurityGuard.MAX_LOCATION_LENGTH)
         val updated = current.copy(
             status = newStatus,
-            assignedUnit = newUnit,
-            officialResponse = responseContent,
+            assignedUnit = cleanUnit,
+            officialResponse = cleanResponse,
             responseType = "Selesai",
             updatedAt = System.currentTimeMillis()
         )
         viewModelScope.launch(Dispatchers.IO) {
             repository.updateComplaint(updated)
-            if (responseContent.isNotBlank()) {
+            if (cleanResponse.isNotBlank()) {
                 repository.sendDiscussionMessage(
                     ticketNumber = ticketNumber,
                     senderName = "Humas & Manajemen RSUD",
                     isHospitalStaff = true,
-                    message = "[Tanggapan Resmi]: $responseContent"
+                    message = "[Tanggapan Resmi]: $cleanResponse"
                 )
             }
         }

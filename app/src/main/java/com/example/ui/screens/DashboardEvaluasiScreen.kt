@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.ComplaintEntity
 import com.example.data.model.DashboardStats
 import com.example.data.model.PivotRow
+import com.example.security.SecurityGuard
 
 @Composable
 fun DashboardEvaluasiScreen(
@@ -546,13 +547,19 @@ fun DashboardEvaluasiScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        if (inputUrl.isBlank()) {
-                            Toast.makeText(context, "URL tidak boleh kosong", Toast.LENGTH_SHORT).show()
+                        val validation = SecurityGuard.validateAppsScriptUrl(inputUrl)
+                        if (validation.isFailure) {
+                            Toast.makeText(
+                                context,
+                                validation.exceptionOrNull()?.message ?: "URL harus menggunakan domain resmi https://script.google.com",
+                                Toast.LENGTH_LONG
+                            ).show()
                             return@Button
                         }
+                        val safeUrl = validation.getOrThrow()
                         isSyncing = true
-                        onUrlChange(inputUrl)
-                        onSyncAppsScript(inputUrl) { success, msg ->
+                        onUrlChange(safeUrl)
+                        onSyncAppsScript(safeUrl) { success, msg ->
                             isSyncing = false
                             showSyncDialog = false
                             Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
