@@ -25,6 +25,8 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Visibility
@@ -104,16 +106,41 @@ fun ComplaintListScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Papan Transparansi & Arsip",
+                            text = "Riwayat Pengaduan Saya",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF0F172A)
                         )
                         Text(
-                            text = "Pantau aduan aktif dari Google Sheet dan riwayat arsip",
+                            text = "Arsip & riwayat khusus pengaduan milik Anda",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF64748B)
                         )
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = Color(0xFFEFF6FF),
+                            modifier = Modifier.padding(top = 4.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = null,
+                                    tint = Color(0xFF2563EB),
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Privasi Terjaga • Khusus Akun Anda",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF1D4ED8),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                     OutlinedButton(
                         onClick = onRefreshFeed,
@@ -296,22 +323,39 @@ fun ComplaintListScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Inbox,
+                            imageVector = Icons.Default.Lock,
                             contentDescription = null,
-                            tint = Color(0xFF94A3B8),
+                            tint = Color(0xFF0F766E),
                             modifier = Modifier.size(48.dp)
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = "Tidak Ada Data Arsip yang Cocok",
+                            text = "Belum Ada Riwayat Pengaduan Anda",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF0F172A)
                         )
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Coba ubah kata kunci pencarian atau sesuaikan filter Bulan & Tahun.",
+                            text = "Halaman riwayat ini khusus menampilkan pengaduan yang diajukan oleh akun Anda untuk menjamin kerahasiaan data medis. Pengaduan pasien lain tidak ditampilkan di sini.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF64748B)
+                            color = Color(0xFF64748B),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(
+                            onClick = { onNavigate(AppScreen.CREATE_COMPLAINT) },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.NoteAdd,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Buat Pengaduan Sekarang", fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -352,7 +396,7 @@ fun ComplaintListScreen(
                                         color = Color(0xFFF1F5F9)
                                     ) {
                                         Text(
-                                            text = "Master_Arsip",
+                                            text = "Diarsipkan",
                                             style = MaterialTheme.typography.labelSmall,
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.Bold,

@@ -3,7 +3,6 @@ package com.example.ui.screens
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,22 +18,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.PieChart
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TrendingUp
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -44,10 +36,8 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,26 +53,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.local.ComplaintEntity
 import com.example.data.model.DashboardStats
 import com.example.data.model.PivotRow
-import com.example.security.SecurityGuard
 
 @Composable
 fun DashboardEvaluasiScreen(
     stats: DashboardStats,
     pivotRows: List<PivotRow>,
     grandPivot: PivotRow,
-    appsScriptUrl: String,
-    onUrlChange: (String) -> Unit,
-    onSyncAppsScript: (String, (Boolean, String) -> Unit) -> Unit,
+    onSyncData: ((Boolean, String) -> Unit) -> Unit,
     onRunAutomation: ((Int, Int) -> Unit) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var showSyncDialog by remember { mutableStateOf(false) }
     var isSyncing by remember { mutableStateOf(false) }
-    var inputUrl by remember { mutableStateOf(appsScriptUrl) }
+
+    val colorScheme = MaterialTheme.colorScheme
 
     LazyColumn(
         modifier = modifier
@@ -91,17 +77,17 @@ fun DashboardEvaluasiScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Automation & Policy Banner (Matching HTML: Kebijakan Pengelolaan Otomatis)
+        // Automation & Policy Banner (Kebijakan Pengelolaan Otomatis)
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = Color.White
+                    containerColor = colorScheme.surface
                 ),
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, Color(0xFFE0E7FF), RoundedCornerShape(18.dp))
+                    .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(18.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
@@ -112,13 +98,13 @@ fun DashboardEvaluasiScreen(
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFFEEF2FF)),
+                                .background(colorScheme.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Info,
                                 contentDescription = null,
-                                tint = Color(0xFF4F46E5),
+                                tint = colorScheme.primary,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -128,12 +114,12 @@ fun DashboardEvaluasiScreen(
                                 text = "Kebijakan Pengelolaan Otomatis:",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1E1B4B)
+                                color = colorScheme.onSurface
                             )
                             Text(
                                 text = "Pengaduan berstatus dijawab otomatis masuk arsip setelah 14 hari, dan dihapus permanen setelah 6 tahun.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF475569)
+                                color = colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -156,7 +142,8 @@ fun DashboardEvaluasiScreen(
                             },
                             shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF4F46E5)
+                                containerColor = colorScheme.primary,
+                                contentColor = colorScheme.onPrimary
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -172,74 +159,91 @@ fun DashboardEvaluasiScreen(
                         }
 
                         OutlinedButton(
-                            onClick = { showSyncDialog = true },
+                            onClick = {
+                                if (!isSyncing) {
+                                    isSyncing = true
+                                    onSyncData { _, msg ->
+                                        isSyncing = false
+                                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            },
+                            enabled = !isSyncing,
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .testTag("btn_open_sync_dialog")
+                                .testTag("btn_sync_data")
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Sync,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Sinkron Spreadsheet", style = MaterialTheme.typography.labelSmall)
+                            if (isSyncing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Menyinkronkan...", style = MaterialTheme.typography.labelSmall)
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Sync,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Sinkronkan Data", style = MaterialTheme.typography.labelSmall)
+                            }
                         }
                     }
                 }
             }
         }
 
-        // 3 Stats Summary Cards (Matching HTML: Total Arsip, Triwulan Tertinggi, Bulan Tertinggi)
+        // 3 Stats Summary Cards
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Card 1: Total Arsip
                 SummaryStatCard(
                     title = "TOTAL ARSIP PENGADUAN",
                     value = "${stats.total}",
                     icon = Icons.Default.Folder,
-                    borderColor = Color(0xFF6366F1),
-                    gradientBg = Color(0xFFEEF2FF)
+                    accentColor = colorScheme.primary,
+                    iconBgColor = colorScheme.primaryContainer
                 )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Card 2: Triwulan Tertinggi
                     Box(modifier = Modifier.weight(1f)) {
                         SummaryStatCard(
                             title = "TRIWULAN TERTINGGI",
                             value = stats.triwulanTertinggi,
                             icon = Icons.Default.TrendingUp,
-                            borderColor = Color(0xFF10B981),
-                            gradientBg = Color(0xFFECFDF5)
+                            accentColor = Color(0xFF10B981),
+                            iconBgColor = Color(0xFF10B981).copy(alpha = 0.14f)
                         )
                     }
 
-                    // Card 3: Bulan Tertinggi
                     Box(modifier = Modifier.weight(1f)) {
                         SummaryStatCard(
                             title = "BULAN TERTINGGI",
                             value = stats.bulanTertinggi,
                             icon = Icons.Default.CalendarMonth,
-                            borderColor = Color(0xFFA855F7),
-                            gradientBg = Color(0xFFFAF5FF)
+                            accentColor = Color(0xFFA855F7),
+                            iconBgColor = Color(0xFFA855F7).copy(alpha = 0.14f)
                         )
                     }
                 }
             }
         }
 
-        // SIMULASI PIVOT TABLE PROFESIONAL (Matching HTML: Ringkasan Analitik Pivot Table)
+        // Ringkasan Analitik Pivot Table
         item {
             ElevatedCard(
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.elevatedCardColors(
-                    containerColor = Color.White
+                    containerColor = colorScheme.surface
                 ),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
@@ -247,28 +251,29 @@ fun DashboardEvaluasiScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Ringkasan Analitik (Pivot Table)",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF0F172A)
+                                color = colorScheme.onSurface
                             )
                             Text(
                                 text = "Distribusi jumlah pengaduan berdasarkan kategori & triwulan",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF64748B)
+                                color = colorScheme.onSurfaceVariant
                             )
                         }
+                        Spacer(modifier = Modifier.width(8.dp))
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFFF1F5F9)
+                            color = colorScheme.surfaceVariant
                         ) {
                             Text(
                                 text = "Matriks Q1-Q4",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF475569),
+                                color = colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
@@ -281,14 +286,14 @@ fun DashboardEvaluasiScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+                            .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(12.dp))
                             .horizontalScroll(rememberScrollState())
                     ) {
                         Column {
                             // Header Row
                             Row(
                                 modifier = Modifier
-                                    .background(Color(0xFFF8FAFC))
+                                    .background(colorScheme.surfaceVariant)
                                     .padding(vertical = 10.dp, horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -296,14 +301,14 @@ fun DashboardEvaluasiScreen(
                                     text = "Jenis / Kategori Aduan",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF334155),
+                                    color = colorScheme.onSurfaceVariant,
                                     modifier = Modifier.width(180.dp)
                                 )
-                                Text("Q1", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
-                                Text("Q2", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
-                                Text("Q3", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
-                                Text("Q4", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
-                                Text("Total", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = Color(0xFF4F46E5), modifier = Modifier.width(60.dp))
+                                Text("Q1", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
+                                Text("Q2", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
+                                Text("Q3", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
+                                Text("Q4", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
+                                Text("Total", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = colorScheme.primary, modifier = Modifier.width(60.dp))
                             }
 
                             // Data Rows
@@ -311,25 +316,25 @@ fun DashboardEvaluasiScreen(
                                 Row(
                                     modifier = Modifier
                                         .padding(vertical = 10.dp, horizontal = 12.dp)
-                                        .border(0.5.dp, Color(0xFFF1F5F9)),
+                                        .border(0.5.dp, colorScheme.outlineVariant.copy(alpha = 0.5f)),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
                                         text = row.kategori,
                                         style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF1E293B),
+                                        color = colorScheme.onSurface,
                                         modifier = Modifier.width(180.dp)
                                     )
-                                    Text("${row.q1}", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
-                                    Text("${row.q2}", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
-                                    Text("${row.q3}", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
-                                    Text("${row.q4}", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
+                                    Text("${row.q1}", style = MaterialTheme.typography.bodySmall, color = colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
+                                    Text("${row.q2}", style = MaterialTheme.typography.bodySmall, color = colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
+                                    Text("${row.q3}", style = MaterialTheme.typography.bodySmall, color = colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
+                                    Text("${row.q4}", style = MaterialTheme.typography.bodySmall, color = colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
                                     Text(
                                         text = "${row.total}",
                                         style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = Color(0xFF4F46E5),
+                                        color = colorScheme.primary,
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.width(60.dp)
                                     )
@@ -339,7 +344,7 @@ fun DashboardEvaluasiScreen(
                             // Grand Total Row
                             Row(
                                 modifier = Modifier
-                                    .background(Color(0xFFEEF2FF))
+                                    .background(colorScheme.primaryContainer.copy(alpha = 0.65f))
                                     .padding(vertical = 10.dp, horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -347,18 +352,18 @@ fun DashboardEvaluasiScreen(
                                     text = "TOTAL KESELURUHAN",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF1E1B4B),
+                                    color = colorScheme.onPrimaryContainer,
                                     modifier = Modifier.width(180.dp)
                                 )
-                                Text("${grandPivot.q1}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
-                                Text("${grandPivot.q2}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
-                                Text("${grandPivot.q3}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
-                                Text("${grandPivot.q4}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
+                                Text("${grandPivot.q1}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = colorScheme.onPrimaryContainer, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
+                                Text("${grandPivot.q2}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = colorScheme.onPrimaryContainer, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
+                                Text("${grandPivot.q3}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = colorScheme.onPrimaryContainer, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
+                                Text("${grandPivot.q4}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = colorScheme.onPrimaryContainer, textAlign = TextAlign.Center, modifier = Modifier.width(50.dp))
                                 Text(
                                     text = "${grandPivot.total}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF4F46E5),
+                                    color = colorScheme.primary,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.width(60.dp)
                                 )
@@ -374,22 +379,25 @@ fun DashboardEvaluasiScreen(
             ElevatedCard(
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.elevatedCardColors(
-                    containerColor = Color.White
+                    containerColor = colorScheme.surface
                 ),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Default.BarChart,
                             contentDescription = null,
-                            tint = Color(0xFF4F46E5)
+                            tint = colorScheme.primary
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Statistik Tren Bulanan (Jan - Des)",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = colorScheme.onSurface
                         )
                     }
 
@@ -415,7 +423,7 @@ fun DashboardEvaluasiScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF4F46E5)
+                                        color = colorScheme.primary
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                 }
@@ -425,14 +433,14 @@ fun DashboardEvaluasiScreen(
                                         .width(14.dp)
                                         .height(barHeight)
                                         .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                                        .background(if (count > 0) Color(0xFF6366F1) else Color(0xFFE2E8F0))
+                                        .background(if (count > 0) colorScheme.primary else colorScheme.surfaceVariant)
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
                                     text = bulan,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontSize = 8.5.sp,
-                                    color = Color(0xFF64748B)
+                                    color = colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -446,20 +454,23 @@ fun DashboardEvaluasiScreen(
             ElevatedCard(
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.elevatedCardColors(
-                    containerColor = Color.White
+                    containerColor = colorScheme.surface
                 ),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text = "Distribusi Triwulanan (Q1 - Q4)",
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(12.dp))
 
                     val qColors = listOf(
-                        Color(0xFF6366F1),
+                        colorScheme.primary,
                         Color(0xFF10B981),
                         Color(0xFFF59E0B),
                         Color(0xFF8B5CF6)
@@ -472,8 +483,17 @@ fun DashboardEvaluasiScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(text = qName, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                Text(text = "$count aduan ($percent%)", style = MaterialTheme.typography.labelSmall, color = Color(0xFF64748B))
+                                Text(
+                                    text = qName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "$count aduan ($percent%)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colorScheme.onSurfaceVariant
+                                )
                             }
                             Spacer(modifier = Modifier.height(3.dp))
                             Box(
@@ -481,7 +501,7 @@ fun DashboardEvaluasiScreen(
                                     .fillMaxWidth()
                                     .height(8.dp)
                                     .clip(RoundedCornerShape(4.dp))
-                                    .background(Color(0xFFF1F5F9))
+                                    .background(colorScheme.surfaceVariant)
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -497,100 +517,6 @@ fun DashboardEvaluasiScreen(
             }
         }
     }
-
-    // Google Apps Script Sync Dialog
-    if (showSyncDialog) {
-        AlertDialog(
-            onDismissRequest = { if (!isSyncing) showSyncDialog = false },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.CloudDownload,
-                    contentDescription = null,
-                    tint = Color(0xFF4F46E5),
-                    modifier = Modifier.size(36.dp)
-                )
-            },
-            title = {
-                Text(
-                    text = "Sinkronisasi Google Sheets / Apps Script",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column {
-                    Text(
-                        text = "Masukkan URL Web App Google Apps Script yang terpasang dari file Code.gs Anda untuk mengambil arsip pengaduan secara langsung:",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF475569)
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = inputUrl,
-                        onValueChange = { inputUrl = it },
-                        label = { Text("URL Web App Apps Script") },
-                        placeholder = { Text("https://script.google.com/macros/s/.../exec") },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("input_apps_script_url"),
-                        singleLine = true
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Sistem membaca sheet 'Master_Arsip' dan mengintegrasikannya dengan analitik aplikasi.",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 10.sp,
-                        color = Color(0xFF64748B)
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val validation = SecurityGuard.validateAppsScriptUrl(inputUrl)
-                        if (validation.isFailure) {
-                            Toast.makeText(
-                                context,
-                                validation.exceptionOrNull()?.message ?: "URL harus menggunakan domain resmi https://script.google.com",
-                                Toast.LENGTH_LONG
-                            ).show()
-                            return@Button
-                        }
-                        val safeUrl = validation.getOrThrow()
-                        isSyncing = true
-                        onUrlChange(safeUrl)
-                        onSyncAppsScript(safeUrl) { success, msg ->
-                            isSyncing = false
-                            showSyncDialog = false
-                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                        }
-                    },
-                    enabled = !isSyncing,
-                    modifier = Modifier.testTag("btn_confirm_sync")
-                ) {
-                    if (isSyncing) {
-                        CircularProgressIndicator(
-                            color = Color.White,
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Menyambungkan...")
-                    } else {
-                        Text("Sinkronkan Sekarang")
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showSyncDialog = false },
-                    enabled = !isSyncing
-                ) {
-                    Text("Tutup")
-                }
-            }
-        )
-    }
 }
 
 @Composable
@@ -598,18 +524,19 @@ fun SummaryStatCard(
     title: String,
     value: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    borderColor: Color,
-    gradientBg: Color
+    accentColor: Color,
+    iconBgColor: Color
 ) {
+    val colorScheme = MaterialTheme.colorScheme
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color.White
+            containerColor = colorScheme.surface
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.5.dp, borderColor.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+            .border(1.5.dp, accentColor.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
     ) {
         Row(
             modifier = Modifier
@@ -618,12 +545,12 @@ fun SummaryStatCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF64748B),
+                    color = colorScheme.onSurfaceVariant,
                     letterSpacing = 0.5.sp
                 )
                 Spacer(modifier = Modifier.height(4.dp))
@@ -631,20 +558,21 @@ fun SummaryStatCard(
                     text = value,
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.ExtraBold,
-                    color = Color(0xFF0F172A)
+                    color = colorScheme.onSurface
                 )
             }
+            Spacer(modifier = Modifier.width(8.dp))
             Box(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(gradientBg),
+                    .background(iconBgColor),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = borderColor,
+                    tint = accentColor,
                     modifier = Modifier.size(24.dp)
                 )
             }

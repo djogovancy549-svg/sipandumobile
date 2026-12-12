@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Check
@@ -89,8 +88,6 @@ fun TrackComplaintScreen(
     onSendMessage: (Boolean) -> Unit,
     isSendingReply: Boolean = false,
     availableTickets: List<String> = emptyList(),
-    isAdminMode: Boolean,
-    onOpenAdminDialog: () -> Unit,
     onSubmitRating: (Int, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -239,55 +236,6 @@ fun TrackComplaintScreen(
             }
         } else {
             // Complaint Found: Detailed Tracking View
-
-            // Admin Action Banner (if Admin Mode is toggled)
-            if (isAdminMode) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.AdminPanelSettings,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Column {
-                                    Text(
-                                        text = "Akses Petugas Pengaduan",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onErrorContainer
-                                    )
-                                    Text(
-                                        text = "Ubah status tiket & kirim respon resmi",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f)
-                                    )
-                                }
-                            }
-                            Button(
-                                onClick = onOpenAdminDialog,
-                                shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.error
-                                ),
-                                modifier = Modifier.testTag("btn_open_admin_dialog")
-                            ) {
-                                Text("Tindak Lanjut")
-                            }
-                        }
-                    }
-                }
-            }
 
             // Ticket Header & Current Status Stage
             item {
@@ -636,7 +584,7 @@ fun TrackComplaintScreen(
                                 value = chatInput,
                                 onValueChange = onChatInputChange,
                                 placeholder = {
-                                    Text(if (isAdminMode) "Kirim pesan sebagai Petugas RSUD..." else "Tulis pesan balasan...")
+                                    Text("Tulis pesan balasan / tanggapan...")
                                 },
                                 modifier = Modifier
                                     .weight(1f)
@@ -645,7 +593,7 @@ fun TrackComplaintScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             IconButton(
-                                onClick = { onSendMessage(isAdminMode) },
+                                onClick = { onSendMessage(false) },
                                 enabled = !isSendingReply,
                                 modifier = Modifier
                                     .size(48.dp)

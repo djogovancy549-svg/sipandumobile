@@ -15,38 +15,25 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,12 +41,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.security.PinVerificationResult
 import com.example.security.SecurityAuditReport
 import com.example.security.SecurityCheckItem
 
@@ -68,9 +51,6 @@ fun SecurityCenterDialog(
     auditReport: SecurityAuditReport,
     isScreenPrivacyEnabled: Boolean,
     onToggleScreenPrivacy: (Boolean) -> Unit,
-    isAdminPinConfigured: Boolean,
-    isAdminMode: Boolean,
-    onOpenAdminAuth: () -> Unit,
     onRefreshAudit: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -164,53 +144,6 @@ fun SecurityCenterDialog(
                             onCheckedChange = onToggleScreenPrivacy,
                             modifier = Modifier.testTag("switch_screen_privacy")
                         )
-                    }
-                }
-
-                // Admin PIN Protection Status
-                Card(
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFEEF2FF))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isAdminPinConfigured) "PIN Petugas Aktif" else "PIN Petugas Belum Diatur",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1E1B4B)
-                            )
-                            Text(
-                                text = if (isAdminMode) "Mode Petugas sedang terbuka" else "Diperlukan untuk akses tindak lanjut petugas",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF4338CA)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        OutlinedButton(
-                            onClick = {
-                                onDismiss()
-                                onOpenAdminAuth()
-                            },
-                            modifier = Modifier.testTag("btn_security_admin_pin")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AdminPanelSettings,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = if (isAdminMode) "Kunci" else if (isAdminPinConfigured) "Buka" else "Atur PIN",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        }
                     }
                 }
 
@@ -340,155 +273,4 @@ private fun SecurityCheckRow(item: SecurityCheckItem) {
             )
         }
     }
-}
-
-@Composable
-fun AdminPinDialog(
-    isPinConfigured: Boolean,
-    lockoutSeconds: Long,
-    onConfigurePin: (String) -> Result<Unit>,
-    onVerifyPin: (String) -> PinVerificationResult,
-    onDismiss: () -> Unit
-) {
-    var pinInput by remember { mutableStateOf("") }
-    var confirmPinInput by remember { mutableStateOf("") }
-    var showPin by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("admin_pin_dialog"),
-        icon = {
-            Icon(
-                imageVector = if (isPinConfigured) Icons.Default.Lock else Icons.Default.Shield,
-                contentDescription = "Keamanan Mode Petugas",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(32.dp)
-            )
-        },
-        title = {
-            Text(
-                text = if (isPinConfigured) "Verifikasi PIN Petugas" else "Buat PIN Petugas RSUD",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = if (isPinConfigured) {
-                        "Masukkan PIN Petugas minimal 6 digit untuk mengaktifkan hak akses tindak lanjut pengaduan."
-                    } else {
-                        "Belum ada PIN Petugas di perangkat ini. Buat PIN minimal 6 digit angka (disimpan terenkripsi dengan PBKDF2 & Android Keystore)."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                OutlinedTextField(
-                    value = pinInput,
-                    onValueChange = { value ->
-                        if (value.all { it.isDigit() } && value.length <= 12) {
-                            pinInput = value
-                            errorMessage = null
-                        }
-                    },
-                    label = { Text("PIN Petugas (Min. 6 Digit)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    visualTransformation = if (showPin) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = {
-                        IconButton(onClick = { showPin = !showPin }) {
-                            Icon(
-                                imageVector = if (showPin) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                contentDescription = if (showPin) "Sembunyikan PIN" else "Lihat PIN"
-                            )
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("input_admin_pin")
-                )
-
-                if (!isPinConfigured) {
-                    OutlinedTextField(
-                        value = confirmPinInput,
-                        onValueChange = { value ->
-                            if (value.all { it.isDigit() } && value.length <= 12) {
-                                confirmPinInput = value
-                                errorMessage = null
-                            }
-                        },
-                        label = { Text("Ulangi PIN Petugas") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                        visualTransformation = if (showPin) VisualTransformation.None else PasswordVisualTransformation(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("input_admin_pin_confirm")
-                    )
-                }
-
-                if (lockoutSeconds > 0L) {
-                    Text(
-                        text = "Terlalu banyak percobaan gagal. Coba lagi dalam $lockoutSeconds detik.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                errorMessage?.let { msg ->
-                    Text(
-                        text = msg,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.testTag("admin_pin_error")
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (!isPinConfigured) {
-                        if (pinInput != confirmPinInput) {
-                            errorMessage = "Konfirmasi PIN tidak cocok."
-                            return@Button
-                        }
-                        val res = onConfigurePin(pinInput)
-                        res.fold(
-                            onSuccess = { onDismiss() },
-                            onFailure = { err -> errorMessage = err.message ?: "PIN tidak valid." }
-                        )
-                    } else {
-                        when (val result = onVerifyPin(pinInput)) {
-                            is PinVerificationResult.Success -> onDismiss()
-                            is PinVerificationResult.Failed -> {
-                                errorMessage = "PIN salah. Sisa percobaan: ${result.remainingAttempts}x."
-                            }
-                            is PinVerificationResult.LockedOut -> {
-                                errorMessage = "Akses dikunci sementara selama ${result.remainingSeconds} detik."
-                            }
-                            is PinVerificationResult.NotConfigured -> {
-                                errorMessage = "PIN belum dikonfigurasi."
-                            }
-                        }
-                    }
-                },
-                modifier = Modifier.testTag("btn_submit_admin_pin")
-            ) {
-                Text(if (isPinConfigured) "Verifikasi" else "Simpan & Aktifkan")
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.testTag("btn_cancel_admin_pin")
-            ) {
-                Text("Batal")
-            }
-        }
-    )
 }

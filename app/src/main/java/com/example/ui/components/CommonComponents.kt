@@ -11,19 +11,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContactSupport
 import androidx.compose.material.icons.filled.Domain
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalHospital
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Medication
@@ -158,19 +159,35 @@ fun getCategoryIcon(category: String): ImageVector {
 @Composable
 fun AppTopHeader(
     currentScreen: AppScreen,
-    isAdminMode: Boolean,
-    onToggleAdmin: () -> Unit,
-    onOpenInfo: () -> Unit,
+    onOpenDrawer: () -> Unit = {},
+    onReturnToWelcome: () -> Unit = {},
+    onOpenProfile: () -> Unit = {},
+    onOpenInfo: () -> Unit = {},
     onOpenSecurityCenter: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     TopAppBar(
         modifier = modifier.testTag("app_top_bar"),
+        navigationIcon = {
+            IconButton(
+                onClick = onOpenDrawer,
+                modifier = Modifier.testTag("btn_open_side_drawer")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Menu,
+                    contentDescription = "Buka Bilah Panel Samping",
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        },
         title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clickable { onReturnToWelcome() }
+            ) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(34.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
@@ -179,54 +196,48 @@ fun AppTopHeader(
                         imageVector = Icons.Default.LocalHospital,
                         contentDescription = "Logo RSUD",
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 androidx.compose.foundation.layout.Column {
                     Text(
                         text = "e-Pengaduan RSUD",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
                     )
                     Text(
-                        text = "Layanan Pengaduan & Aspirasi Pasien",
+                        text = "RSUD Aeramo Nagekeo",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 10.sp
                     )
                 }
             }
         },
         actions = {
-            // Admin Toggle Button
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = if (isAdminMode) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .clickable { onToggleAdmin() }
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                    .testTag("admin_mode_toggle")
+            IconButton(
+                onClick = onReturnToWelcome,
+                modifier = Modifier.testTag("btn_return_welcome")
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AdminPanelSettings,
-                        contentDescription = "Mode Petugas",
-                        modifier = Modifier.size(16.dp),
-                        tint = if (isAdminMode) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = if (isAdminMode) "Mode Petugas (ON)" else "Mode Tamu",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isAdminMode) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Default.Home,
+                    contentDescription = "Kembali ke Laman Depan",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            IconButton(
+                onClick = onOpenProfile,
+                modifier = Modifier.testTag("btn_top_profile")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AccountCircle,
+                    contentDescription = "Edit Profil Pasien",
+                    tint = Color(0xFF0F766E)
+                )
             }
 
             IconButton(
@@ -237,17 +248,6 @@ fun AppTopHeader(
                     imageVector = Icons.Default.VerifiedUser,
                     contentDescription = "Pusat Perlindungan Siber",
                     tint = Color(0xFF059669)
-                )
-            }
-
-            IconButton(
-                onClick = onOpenInfo,
-                modifier = Modifier.testTag("help_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.HelpOutline,
-                    contentDescription = "Panduan & Kontak",
-                    tint = MaterialTheme.colorScheme.primary
                 )
             }
         },

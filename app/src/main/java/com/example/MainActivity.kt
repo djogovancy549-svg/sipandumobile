@@ -10,28 +10,35 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 import com.example.ui.components.AppBottomNavBar
+import com.example.ui.components.AppSideDrawer
 import com.example.ui.components.AppTopHeader
-import com.example.ui.screens.AdminDialog
-import com.example.ui.screens.AdminPinDialog
 import com.example.ui.screens.ComplaintListScreen
 import com.example.ui.screens.CreateComplaintScreen
 import com.example.ui.screens.DashboardEvaluasiScreen
+import com.example.ui.screens.EditProfileScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.HospitalInfoScreen
 import com.example.ui.screens.SecurityCenterDialog
+import com.example.ui.screens.ThemeSettingsDialog
 import com.example.ui.screens.TrackComplaintScreen
+import com.example.ui.screens.WelcomeScreen
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.viewmodel.AppScreen
 import com.example.ui.viewmodel.ComplaintViewModel
@@ -41,12 +48,20 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MyApplicationTheme {
-                MainApp()
+            val viewModel: ComplaintViewModel = viewModel()
+            val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+            val colorPalette by viewModel.colorPalette.collectAsStateWithLifecycle()
+
+            MyApplicationTheme(
+                themeMode = themeMode,
+                colorPalette = colorPalette
+            ) {
+                MainApp(viewModel = viewModel)
             }
         }
     }
 }
+
 
 @Composable
 fun MainApp(
@@ -64,7 +79,6 @@ fun MainApp(
 
     val dashboardStats by viewModel.dashboardStats.collectAsStateWithLifecycle()
     val pivotData by viewModel.pivotTableData.collectAsStateWithLifecycle()
-    val appsScriptUrl by viewModel.appsScriptUrl.collectAsStateWithLifecycle()
 
     val selectedTicket by viewModel.selectedTicketNumber.collectAsStateWithLifecycle()
     val selectedComplaint by viewModel.selectedComplaint.collectAsStateWithLifecycle()
@@ -73,19 +87,21 @@ fun MainApp(
     val chatInput by viewModel.chatMessageInput.collectAsStateWithLifecycle()
 
     val formState by viewModel.formState.collectAsStateWithLifecycle()
-    val isAdminMode by viewModel.isAdminMode.collectAsStateWithLifecycle()
-    val isAdminPinConfigured by viewModel.isAdminPinConfigured.collectAsStateWithLifecycle()
     val isScreenPrivacyEnabled by viewModel.isScreenPrivacyEnabled.collectAsStateWithLifecycle()
-    val adminLockoutSeconds by viewModel.adminLockoutSeconds.collectAsStateWithLifecycle()
     val securityAuditReport by viewModel.securityAuditReport.collectAsStateWithLifecycle()
     val isSyncingFeed by viewModel.isSyncingFeed.collectAsStateWithLifecycle()
     val syncStatusMessage by viewModel.syncStatusMessage.collectAsStateWithLifecycle()
     val isSendingReply by viewModel.isSendingReply.collectAsStateWithLifecycle()
+    val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
+    val userComplaints by viewModel.userComplaints.collectAsStateWithLifecycle()
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val colorPalette by viewModel.colorPalette.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    var showAdminDialog by remember { mutableStateOf(false) }
-    var showAdminPinDialog by remember { mutableStateOf(false) }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val coroutineScope = rememberCoroutineScope()
     var showSecurityCenterDialog by remember { mutableStateOf(false) }
+    var showThemeSettingsDialog by remember { mutableStateOf(false) }
 
     val activity = context as? Activity
     LaunchedEffect(isScreenPrivacyEnabled) {
@@ -98,44 +114,91 @@ fun MainApp(
     }
 
     // Hardware / System Back Button Handling
-    BackHandler(enabled = currentScreen != AppScreen.HOME) {
+    BackHandler(enabled = drawerState.isOpen) {
+        coroutineScope.launch { drawerState.close() }
+    }
+
+    BackHandler(enabled = currentScreen != AppScreen.WELCOME && !drawerState.isOpen) {
         if (!viewModel.navigateBack()) {
-            viewModel.navigateTo(AppScreen.HOME)
+            viewModel.navigateTo(AppScreen.WELCOME)
         }
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        topBar = {
-            AppTopHeader(
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = currentScreen != AppScreen.WELCOME,
+        drawerContent = {
+            AppSideDrawer(
                 currentScreen = currentScreen,
-                isAdminMode = isAdminMode,
-                onToggleAdmin = {
-                    if (isAdminMode) {
-                        viewModel.lockAdminMode()
-                        Toast.makeText(context, "Mode Petugas dikunci.", Toast.LENGTH_SHORT).show()
-                    } else {
-                        viewModel.refreshLockoutStatus()
-                        showAdminPinDialog = true
-                    }
+                userProfile = userProfile,
+                userComplaintCount = userComplaints.size,
+                onNavigate = { screen ->
+                    coroutineScope.launch { drawerState.close() }
+                    viewModel.navigateTo(screen)
                 },
-                onOpenInfo = { viewModel.navigateTo(AppScreen.HOSPITAL_INFO) },
+                onOpenEditProfile = {
+                    coroutineScope.launch { drawerState.close() }
+                    viewModel.navigateTo(AppScreen.EDIT_PROFILE)
+                },
                 onOpenSecurityCenter = {
+                    coroutineScope.launch { drawerState.close() }
                     viewModel.refreshSecurityAudit()
                     showSecurityCenterDialog = true
+                },
+                onOpenThemeSettings = {
+                    coroutineScope.launch { drawerState.close() }
+                    showThemeSettingsDialog = true
                 }
             )
-        },
+        }
+    ) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            topBar = {
+                if (currentScreen != AppScreen.WELCOME) {
+                    AppTopHeader(
+                        currentScreen = currentScreen,
+                        onOpenDrawer = {
+                            coroutineScope.launch { drawerState.open() }
+                        },
+                        onReturnToWelcome = {
+                            viewModel.navigateTo(AppScreen.WELCOME)
+                        },
+                        onOpenProfile = {
+                            viewModel.navigateTo(AppScreen.EDIT_PROFILE)
+                        },
+                        onOpenInfo = { viewModel.navigateTo(AppScreen.HOSPITAL_INFO) },
+                        onOpenSecurityCenter = {
+                            viewModel.refreshSecurityAudit()
+                            showSecurityCenterDialog = true
+                        }
+                    )
+                }
+            },
         bottomBar = {
-            AppBottomNavBar(
-                currentScreen = currentScreen,
-                onNavigate = { screen -> viewModel.navigateTo(screen) }
-            )
+            if (currentScreen != AppScreen.WELCOME) {
+                AppBottomNavBar(
+                    currentScreen = currentScreen,
+                    onNavigate = { screen -> viewModel.navigateTo(screen) }
+                )
+            }
         }
     ) { innerPadding ->
         val contentModifier = Modifier.padding(innerPadding)
 
         when (currentScreen) {
+            AppScreen.WELCOME -> {
+                WelcomeScreen(
+                    onEnterApp = { viewModel.navigateTo(AppScreen.HOME) },
+                    onOpenInfo = { viewModel.navigateTo(AppScreen.HOSPITAL_INFO) },
+                    onOpenSecurityCenter = {
+                        viewModel.refreshSecurityAudit()
+                        showSecurityCenterDialog = true
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
             AppScreen.HOME -> {
                 HomeScreen(
                     complaints = allComplaints,
@@ -145,6 +208,14 @@ fun MainApp(
                     },
                     onSelectCategory = { cat ->
                         viewModel.setCategoryFilter(cat)
+                    },
+                    onPrefillComplaint = { cat, loc, title ->
+                        viewModel.updateForm(
+                            category = cat,
+                            location = loc,
+                            title = title
+                        )
+                        viewModel.navigateTo(AppScreen.CREATE_COMPLAINT)
                     },
                     isSyncingFeed = isSyncingFeed,
                     syncStatusMessage = syncStatusMessage,
@@ -162,9 +233,7 @@ fun MainApp(
                     stats = dashboardStats,
                     pivotRows = pivotData.first,
                     grandPivot = pivotData.second,
-                    appsScriptUrl = appsScriptUrl,
-                    onUrlChange = { viewModel.setAppsScriptUrl(it) },
-                    onSyncAppsScript = { url, cb -> viewModel.syncWithAppsScript(url, cb) },
+                    onSyncData = { cb -> viewModel.syncWithAppsScript(cb) },
                     onRunAutomation = { cb -> viewModel.runAutomation(cb) },
                     modifier = contentModifier
                 )
@@ -213,8 +282,6 @@ fun MainApp(
                     },
                     isSendingReply = isSendingReply,
                     availableTickets = allComplaints.take(5).map { it.ticketNumber },
-                    isAdminMode = isAdminMode,
-                    onOpenAdminDialog = { showAdminDialog = true },
                     onSubmitRating = { rating, review ->
                         selectedTicket?.let { ticket ->
                             viewModel.submitSatisfactionSurvey(ticket, rating, review)
@@ -259,46 +326,24 @@ fun MainApp(
                     modifier = contentModifier
                 )
             }
-        }
 
-        // Admin Action Sheet / Dialog
-        if (showAdminDialog && selectedComplaint != null) {
-            AdminDialog(
-                complaint = selectedComplaint!!,
-                onDismiss = { showAdminDialog = false },
-                onSave = { newStatus, newUnit, responseContent ->
-                    selectedComplaint?.let { c ->
-                        viewModel.updateComplaintByAdmin(
-                            ticketNumber = c.ticketNumber,
-                            newStatus = newStatus,
-                            newUnit = newUnit,
-                            responseContent = responseContent
-                        )
-                    }
-                }
-            )
-        }
-
-        if (showAdminPinDialog) {
-            AdminPinDialog(
-                isPinConfigured = isAdminPinConfigured,
-                lockoutSeconds = adminLockoutSeconds,
-                onConfigurePin = { pin ->
-                    val res = viewModel.configureAdminPin(pin)
-                    if (res.isSuccess) {
-                        Toast.makeText(context, "PIN Petugas disimpan & Mode Petugas aktif.", Toast.LENGTH_SHORT).show()
-                    }
-                    res
-                },
-                onVerifyPin = { pin ->
-                    val res = viewModel.unlockAdminMode(pin)
-                    if (res is com.example.security.PinVerificationResult.Success) {
-                        Toast.makeText(context, "Verifikasi berhasil. Mode Petugas aktif.", Toast.LENGTH_SHORT).show()
-                    }
-                    res
-                },
-                onDismiss = { showAdminPinDialog = false }
-            )
+            AppScreen.EDIT_PROFILE -> {
+                EditProfileScreen(
+                    profile = userProfile,
+                    onSaveProfile = { updated ->
+                        viewModel.updateUserProfile(updated)
+                    },
+                    onNavigateBack = {
+                        if (!viewModel.navigateBack()) {
+                            viewModel.navigateTo(AppScreen.HOME)
+                        }
+                    },
+                    onNavigateHome = {
+                        viewModel.navigateTo(AppScreen.WELCOME)
+                    },
+                    modifier = contentModifier
+                )
+            }
         }
 
         if (showSecurityCenterDialog) {
@@ -313,17 +358,6 @@ fun MainApp(
                         Toast.LENGTH_SHORT
                     ).show()
                 },
-                isAdminPinConfigured = isAdminPinConfigured,
-                isAdminMode = isAdminMode,
-                onOpenAdminAuth = {
-                    if (isAdminMode) {
-                        viewModel.lockAdminMode()
-                        Toast.makeText(context, "Mode Petugas dikunci.", Toast.LENGTH_SHORT).show()
-                    } else {
-                        viewModel.refreshLockoutStatus()
-                        showAdminPinDialog = true
-                    }
-                },
                 onRefreshAudit = {
                     viewModel.refreshSecurityAudit()
                     Toast.makeText(context, "Audit perlindungan siber diperbarui.", Toast.LENGTH_SHORT).show()
@@ -331,5 +365,20 @@ fun MainApp(
                 onDismiss = { showSecurityCenterDialog = false }
             )
         }
+
+        if (showThemeSettingsDialog) {
+            ThemeSettingsDialog(
+                currentThemeMode = themeMode,
+                currentColorPalette = colorPalette,
+                onSelectThemeMode = { mode ->
+                    viewModel.setThemeMode(mode)
+                },
+                onSelectColorPalette = { palette ->
+                    viewModel.setColorPalette(palette)
+                },
+                onDismiss = { showThemeSettingsDialog = false }
+            )
+        }
     }
+}
 }

@@ -261,7 +261,7 @@ object SecurityGuard {
 
     fun runSecurityAudit(
         context: Context,
-        isAdminPinConfigured: Boolean,
+        isAdminPinConfigured: Boolean = false,
         isScreenPrivacyEnabled: Boolean
     ): SecurityAuditReport {
         val isRooted = isDeviceRooted()
@@ -292,13 +292,10 @@ object SecurityGuard {
                     "Backup aplikasi aktif; periksa aturan pengecualian data sensitif."
             ),
             SecurityCheckItem(
-                title = "Otentikasi Akses Petugas (PBKDF2 + Lockout)",
-                statusLabel = if (isAdminPinConfigured) "TERLINDUNGI" else "BELUM DIATUR",
-                isSecure = isAdminPinConfigured,
-                detail = if (isAdminPinConfigured)
-                    "PIN Petugas dienkripsi dengan Android Keystore & PBKDF2-HMAC + penguncian otomatis 60 detik setelah 5x gagal."
-                else
-                    "Atur PIN Petugas pada tombol Mode Tamu agar akses tindak lanjut petugas terkunci aman."
+                title = "Enkripsi Keystore & Privasi Pasien",
+                statusLabel = "TERLINDUNGI",
+                isSecure = true,
+                detail = "Kunci enkripsi Android Keystore aktif untuk melindungi data lokal serta kerahasiaan identitas pelapor."
             ),
             SecurityCheckItem(
                 title = "Integritas Perangkat & Anti-Debugger",
