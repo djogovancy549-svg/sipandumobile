@@ -906,7 +906,7 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Data keterbukaan respon • Ketuk kode untuk detail",
+                        text = "Matriks kode berbeda warna • Ketuk sel untuk detail",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -959,215 +959,460 @@ fun HomeScreen(
                 }
             }
         } else {
-            items(
-                items = complaints.take(6),
-                key = { it.ticketNumber }
-            ) { complaint ->
-                val isExpanded = expandedTicketCode == complaint.ticketNumber
-                val chevronRotation by animateFloatAsState(
-                    targetValue = if (isExpanded) 180f else 0f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium
-                    ),
-                    label = "ticket_chevron_rotation"
+            item {
+                val matrixItems = complaints.take(6)
+                val matrixAccents = listOf(
+                    Color(0xFF06B6D4), // Cyan
+                    Color(0xFF6366F1), // Indigo
+                    Color(0xFF10B981), // Emerald
+                    Color(0xFFF59E0B), // Amber
+                    Color(0xFFA855F7), // Violet
+                    Color(0xFFF43F5E)  // Rose
                 )
+                val rows = matrixItems.chunked(2)
 
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable {
-                            expandedTicketCode = if (isExpanded) null else complaint.ticketNumber
-                        }
-                        .testTag("complaint_item_${complaint.ticketNumber}"),
-                    shape = RoundedCornerShape(14.dp),
+                        .testTag("transparency_matrix_table"),
+                    shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(
-                        width = if (isExpanded) 1.5.dp else 1.dp,
-                        color = if (isExpanded) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-                        } else {
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                        }
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
                     ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = if (isExpanded) 3.dp else 1.dp)
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                        // Tampilan ringkas: hanya kode pengaduan & status
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        // Matrix Table Header Bar
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(
+                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                                        )
+                                    )
+                                )
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (isExpanded) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-                                }
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ConfirmationNumber,
-                                        contentDescription = null,
-                                        tint = if (isExpanded) {
-                                            MaterialTheme.colorScheme.onPrimary
-                                        } else {
-                                            MaterialTheme.colorScheme.primary
-                                        },
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = complaint.ticketNumber,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = if (isExpanded) {
-                                            MaterialTheme.colorScheme.onPrimary
-                                        } else {
-                                            MaterialTheme.colorScheme.primary
-                                        }
-                                    )
-                                }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.ConfirmationNumber,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "TABEL MATRIKS KODE ADUAN",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.6.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                             }
 
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                StatusBadge(status = complaint.status)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Icon(
-                                    imageVector = Icons.Default.KeyboardArrowDown,
-                                    contentDescription = if (isExpanded) "Tutup detail" else "Lihat detail",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .graphicsLayer { rotationZ = chevronRotation }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = "${matrixItems.size} Kode",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
                         }
 
-                        // Detail muncul dengan animasi saat kode diklik
-                        AnimatedVisibility(
-                            visible = isExpanded,
-                            enter = expandVertically(
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioLowBouncy,
-                                    stiffness = Spring.StiffnessMediumLow
-                                )
-                            ) + fadeIn(animationSpec = tween(220)),
-                            exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(tween(150))
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                        )
+
+                        // Matrix Grid Rows (2 Columns x N Rows)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 12.dp)
-                                    .testTag("complaint_detail_expanded_${complaint.ticketNumber}")
-                            ) {
-                                HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                                )
+                            rows.forEachIndexed { rowIndex, rowPair ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    rowPair.forEachIndexed { colIndex, complaint ->
+                                        val globalIndex = rowIndex * 2 + colIndex
+                                        val accentColor = matrixAccents[globalIndex % matrixAccents.size]
+                                        val isSelected = expandedTicketCode == complaint.ticketNumber
 
-                                Spacer(modifier = Modifier.height(10.dp))
+                                        MatrixTicketCell(
+                                            complaint = complaint,
+                                            cellIndex = globalIndex + 1,
+                                            accentColor = accentColor,
+                                            isSelected = isSelected,
+                                            onClick = {
+                                                expandedTicketCode = if (isSelected) null else complaint.ticketNumber
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    if (rowPair.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
 
-                                Text(
-                                    text = complaint.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                                val selectedInThisRow = rowPair.indexOfFirst {
+                                    it.ticketNumber == expandedTicketCode
+                                }
+                                val activeComplaint = if (selectedInThisRow >= 0) rowPair[selectedInThisRow] else null
+                                val activeAccent = if (selectedInThisRow >= 0) {
+                                    matrixAccents[(rowIndex * 2 + selectedInThisRow) % matrixAccents.size]
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                }
 
-                                Spacer(modifier = Modifier.height(4.dp))
-
-                                Text(
-                                    text = complaint.description,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    lineHeight = 18.sp
-                                )
-
-                                if (complaint.officialResponse.isNotBlank()) {
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Column(modifier = Modifier.padding(10.dp)) {
-                                            Text(
-                                                text = "Tanggapan RSUD:",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                            Text(
-                                                text = complaint.officialResponse,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 3,
-                                                overflow = TextOverflow.Ellipsis
+                                AnimatedVisibility(
+                                    visible = activeComplaint != null,
+                                    enter = expandVertically(
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioLowBouncy,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        )
+                                    ) + fadeIn(animationSpec = tween(220)),
+                                    exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(tween(150))
+                                ) {
+                                    activeComplaint?.let { detailItem ->
+                                        AnimatedContent(
+                                            targetState = detailItem,
+                                            transitionSpec = {
+                                                (fadeIn(tween(200)) + scaleIn(initialScale = 0.97f, animationSpec = tween(200)))
+                                                    .togetherWith(fadeOut(tween(140)))
+                                            },
+                                            label = "matrix_row_detail"
+                                        ) { item ->
+                                            MatrixTicketExpandedDetailCard(
+                                                complaint = item,
+                                                accentColor = activeAccent,
+                                                onClose = { expandedTicketCode = null },
+                                                onOpenFullDetail = {
+                                                    onSelectComplaint(item.ticketNumber)
+                                                    onNavigate(AppScreen.COMPLAINT_DETAIL)
+                                                }
                                             )
                                         }
                                     }
-                                }
-
-                                Spacer(modifier = Modifier.height(10.dp))
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = getCategoryIcon(complaint.category),
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = "${complaint.category} • ${complaint.location}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    UrgencyBadge(urgency = complaint.urgency)
-                                }
-
-                                Spacer(modifier = Modifier.height(12.dp))
-
-                                Button(
-                                    onClick = {
-                                        onSelectComplaint(complaint.ticketNumber)
-                                        onNavigate(AppScreen.COMPLAINT_DETAIL)
-                                    },
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .testTag("btn_open_detail_${complaint.ticketNumber}")
-                                ) {
-                                    Text(
-                                        text = "Buka Lacak & Diskusi Lengkap",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp)
-                                    )
                                 }
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MatrixTicketCell(
+    complaint: ComplaintEntity,
+    cellIndex: Int,
+    accentColor: Color,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = when {
+            isPressed -> 0.95f
+            isSelected -> 1.02f
+            else -> 1f
+        },
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "matrix_cell_scale"
+    )
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (isSelected) 180f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "matrix_chevron"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (isSelected) accentColor.copy(alpha = 0.24f) else accentColor.copy(alpha = 0.11f),
+        animationSpec = tween(200),
+        label = "matrix_cell_bg"
+    )
+
+    val shortStatus = when {
+        complaint.status.contains("Selesai", ignoreCase = true) -> "Selesai"
+        complaint.status.contains("Diproses", ignoreCase = true) -> "Diproses"
+        complaint.status.contains("Diteruskan", ignoreCase = true) -> "Diteruskan"
+        complaint.status.contains("Ditolak", ignoreCase = true) ||
+            complaint.status.contains("Tidak Memenuhi", ignoreCase = true) -> "Ditolak"
+        else -> "Menunggu"
+    }
+
+    val statusDotColor = when (shortStatus) {
+        "Selesai" -> Color(0xFF10B981)
+        "Diproses", "Diteruskan" -> Color(0xFF3B82F6)
+        "Ditolak" -> Color(0xFFEF4444)
+        else -> Color(0xFFF59E0B)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = bgColor,
+        border = BorderStroke(
+            width = if (isSelected) 1.8.dp else 1.dp,
+            color = if (isSelected) accentColor else accentColor.copy(alpha = 0.42f)
+        ),
+        shadowElevation = if (isSelected) 4.dp else 0.dp,
+        modifier = modifier
+            .scale(scale)
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null
+            ) { onClick() }
+            .testTag("complaint_item_${complaint.ticketNumber}")
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Color accent top strip for each matrix cell
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .background(accentColor)
+            )
+
+            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = accentColor.copy(alpha = if (isSelected) 1f else 0.2f)
+                    ) {
+                        Text(
+                            text = "#$cellIndex",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (isSelected) Color.White else accentColor,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(statusDotColor)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = shortStatus,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (isSelected) "Tutup detail" else "Lihat detail",
+                            tint = accentColor,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .graphicsLayer { rotationZ = chevronRotation }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(7.dp))
+
+                Text(
+                    text = complaint.ticketNumber,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MatrixTicketExpandedDetailCard(
+    complaint: ComplaintEntity,
+    accentColor: Color,
+    onClose: () -> Unit,
+    onOpenFullDetail: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        border = BorderStroke(1.3.dp, accentColor.copy(alpha = 0.65f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("complaint_detail_expanded_${complaint.ticketNumber}")
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(accentColor.copy(alpha = 0.14f))
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = accentColor
+                    ) {
+                        Text(
+                            text = complaint.ticketNumber,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    StatusBadge(status = complaint.status)
+                }
+
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Tutup detail",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            Column(modifier = Modifier.padding(12.dp)) {
+                Text(
+                    text = complaint.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = complaint.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 18.sp
+                )
+
+                if (complaint.officialResponse.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = accentColor.copy(alpha = 0.10f),
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                text = "Tanggapan RSUD:",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = accentColor
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = complaint.officialResponse,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = getCategoryIcon(complaint.category),
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "${complaint.category} • ${complaint.location}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    UrgencyBadge(urgency = complaint.urgency)
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Button(
+                    onClick = onOpenFullDetail,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accentColor,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("btn_open_detail_${complaint.ticketNumber}")
+                ) {
+                    Text(
+                        text = "Buka Lacak & Diskusi Lengkap",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp)
+                    )
                 }
             }
         }
