@@ -55,11 +55,19 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.PrimaryTeal
@@ -206,13 +214,16 @@ fun AppTopHeader(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "RSUD Aeramo Nagekeo",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 10.sp
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -267,14 +278,17 @@ fun AppBottomNavBar(
     NavigationBar(
         modifier = modifier.testTag("bottom_nav_bar"),
         containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 8.dp
+        tonalElevation = 8.dp,
+        windowInsets = WindowInsets.navigationBars.union(
+            WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+        )
     ) {
         val navItems = listOf(
             Triple(AppScreen.HOME, "Beranda", Icons.Default.Home),
-            Triple(AppScreen.DASHBOARD_EVALUASI, "Dashboard", Icons.Default.BarChart),
-            Triple(AppScreen.CREATE_COMPLAINT, "Buat Aduan", Icons.Default.NoteAdd),
-            Triple(AppScreen.TRACK_TICKET, "Lacak Tiket", Icons.Default.Search),
-            Triple(AppScreen.MY_COMPLAINTS, "Master Arsip", Icons.Default.Archive)
+            Triple(AppScreen.DASHBOARD_EVALUASI, "Evaluasi", Icons.Default.BarChart),
+            Triple(AppScreen.CREATE_COMPLAINT, "Lapor", Icons.Default.NoteAdd),
+            Triple(AppScreen.TRACK_TICKET, "Lacak", Icons.Default.Search),
+            Triple(AppScreen.MY_COMPLAINTS, "Riwayat", Icons.Default.Archive)
         )
 
         navItems.forEach { (screen, label, icon) ->
@@ -294,7 +308,11 @@ fun AppBottomNavBar(
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                        fontSize = 10.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 colors = NavigationBarItemDefaults.colors(

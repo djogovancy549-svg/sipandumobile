@@ -8,12 +8,20 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.rememberDrawerState
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
@@ -63,6 +72,7 @@ class MainActivity : ComponentActivity() {
 }
 
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MainApp(
     viewModel: ComplaintViewModel = viewModel()
@@ -94,6 +104,7 @@ fun MainApp(
     val isSendingReply by viewModel.isSendingReply.collectAsStateWithLifecycle()
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
     val userComplaints by viewModel.userComplaints.collectAsStateWithLifecycle()
+    val cooldownRemainingMillis by viewModel.cooldownRemainingMillis.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val colorPalette by viewModel.colorPalette.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -154,8 +165,9 @@ fun MainApp(
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
+            contentWindowInsets = WindowInsets.safeDrawing,
             topBar = {
-                if (currentScreen != AppScreen.WELCOME) {
+                if (currentScreen != AppScreen.WELCOME && currentScreen != AppScreen.EDIT_PROFILE) {
                     AppTopHeader(
                         currentScreen = currentScreen,
                         onOpenDrawer = {
@@ -176,7 +188,7 @@ fun MainApp(
                 }
             },
         bottomBar = {
-            if (currentScreen != AppScreen.WELCOME) {
+            if (currentScreen != AppScreen.WELCOME && currentScreen != AppScreen.EDIT_PROFILE) {
                 AppBottomNavBar(
                     currentScreen = currentScreen,
                     onNavigate = { screen -> viewModel.navigateTo(screen) }
@@ -184,8 +196,16 @@ fun MainApp(
             }
         }
     ) { innerPadding ->
-        val contentModifier = Modifier.padding(innerPadding)
+        val contentModifier = Modifier
+            .fillMaxSize()
+            .padding(innerPadding)
+            .consumeWindowInsets(innerPadding)
+            .imePadding()
 
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter
+        ) {
         when (currentScreen) {
             AppScreen.WELCOME -> {
                 WelcomeScreen(
@@ -262,7 +282,8 @@ fun MainApp(
                     },
                     onNavigate = { screen -> viewModel.navigateTo(screen) },
                     onResetForm = { viewModel.resetForm() },
-                    modifier = contentModifier
+                    cooldownRemainingMillis = cooldownRemainingMillis,
+                    modifier = contentModifier.widthIn(max = 840.dp)
                 )
             }
 
@@ -341,9 +362,10 @@ fun MainApp(
                     onNavigateHome = {
                         viewModel.navigateTo(AppScreen.WELCOME)
                     },
-                    modifier = contentModifier
+                    modifier = Modifier.fillMaxSize().widthIn(max = 840.dp)
                 )
             }
+        }
         }
 
         if (showSecurityCenterDialog) {

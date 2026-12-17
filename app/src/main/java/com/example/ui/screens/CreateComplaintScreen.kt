@@ -32,11 +32,15 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Send
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -96,9 +100,21 @@ fun CreateComplaintScreen(
     onSubmit: ((String) -> Unit) -> Unit,
     onNavigate: (AppScreen) -> Unit,
     onResetForm: () -> Unit,
+    cooldownRemainingMillis: Long = 0L,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val isCooldownActive = cooldownRemainingMillis > 0L
+    val totalCooldownSec = (cooldownRemainingMillis + 999L) / 1000L
+    val cdHours = totalCooldownSec / 3600L
+    val cdMinutes = (totalCooldownSec % 3600L) / 60L
+    val cdSeconds = totalCooldownSec % 60L
+    val countdownClockText = String.format(Locale("id", "ID"), "%02d:%02d:%02d", cdHours, cdMinutes, cdSeconds)
+    val nextAvailableTimeText = remember(cooldownRemainingMillis / 60_000L) {
+        if (cooldownRemainingMillis <= 0L) ""
+        else SimpleDateFormat("dd MMM yyyy, HH:mm 'WIB'", Locale("id", "ID"))
+            .format(Date(System.currentTimeMillis() + cooldownRemainingMillis))
+    }
     var showSuccessDialog by remember { mutableStateOf(false) }
     var generatedTicketResult by remember { mutableStateOf("") }
     var successMessageSnapshot by remember { mutableStateOf("Laporan berhasil dikirim ke Google Sheet!") }
@@ -128,7 +144,7 @@ fun CreateComplaintScreen(
         modifier = modifier
             .fillMaxSize()
             .testTag("create_complaint_screen"),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Form Header Banner
@@ -171,6 +187,75 @@ fun CreateComplaintScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                         )
+                    }
+                }
+            }
+        }
+
+        // Live 12-Hour Anti-Spam Cooldown Banner
+        if (isCooldownActive) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer
+                    ),
+                    border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("cooldown_banner_12h")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.tertiary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.HourglassTop,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onTertiary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Batas Jeda 12 Jam Aktif",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.tertiary
+                                ) {
+                                    Text(
+                                        text = countdownClockText,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.onTertiary,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Anda baru saja mengirim pengaduan. Tunggu $cdHours jam $cdMinutes menit $cdSeconds detik lagi untuk melapor kembali (Dapat melapor: $nextAvailableTimeText).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.9f)
+                            )
+                        }
                     }
                 }
             }
@@ -319,7 +404,7 @@ fun CreateComplaintScreen(
                                 color = if (isSelected) accentColor.copy(alpha = 0.16f) else accentColor.copy(alpha = 0.06f),
                                 border = BorderStroke(
                                     width = if (isSelected) 2.dp else 1.dp,
-                                    color = if (isSelected) accentColor else Color(0xFFE2E8F0)
+                                    color = if (isSelected) accentColor else MaterialTheme.colorScheme.outlineVariant
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
@@ -352,7 +437,7 @@ fun CreateComplaintScreen(
                                         text = catName.replace(" Gedung", ""),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                        color = if (isSelected) accentColor else Color(0xFF475569),
+                                        color = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = TextAlign.Center,
                                         maxLines = 1
                                     )
@@ -367,8 +452,8 @@ fun CreateComplaintScreen(
                         Box(modifier = Modifier.fillMaxWidth()) {
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = Color(0xFFF0F9FF),
-                                border = BorderStroke(1.5.dp, Color(0xFF0EA5E9).copy(alpha = 0.5f)),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
@@ -392,13 +477,13 @@ fun CreateComplaintScreen(
                                             text = "Pilih Pintasan Masalah (${formState.category})...",
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF0369A1)
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                     }
                                     Icon(
                                         imageVector = Icons.Default.KeyboardArrowDown,
                                         contentDescription = "Buka pilihan pintasan",
-                                        tint = Color(0xFF0EA5E9)
+                                        tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
@@ -649,7 +734,7 @@ fun CreateComplaintScreen(
                         showSuccessDialog = true
                     }
                 },
-                enabled = !formState.isSubmitting,
+                enabled = !formState.isSubmitting && !isCooldownActive,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp)
@@ -671,6 +756,18 @@ fun CreateComplaintScreen(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
+                } else if (isCooldownActive) {
+                    Icon(
+                        imageVector = Icons.Default.HourglassTop,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "JEDA 12 JAM AKTIF ($countdownClockText)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
                 } else {
                     Icon(
                         imageVector = Icons.Default.Send,
@@ -685,7 +782,7 @@ fun CreateComplaintScreen(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(20.dp))
         }
     }
 

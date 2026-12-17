@@ -64,4 +64,33 @@ class ExampleRobolectricTest {
         assertTrue(report.checks.isNotEmpty())
         assertTrue(report.overallScorePercent >= 80)
     }
+
+    @Test
+    fun `user profile manager enforces 12 hour complaint cooldown`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val profileManager = com.example.data.local.UserProfileManager(context)
+
+        assertEquals(12, com.example.data.local.UserProfileManager.COOLDOWN_HOURS)
+        assertEquals(12L * 60L * 60L * 1000L, com.example.data.local.UserProfileManager.COOLDOWN_DURATION_MILLIS)
+
+        // Initially no cooldown
+        profileManager.setLastComplaintTime(0L)
+        assertEquals(0L, profileManager.getRemainingCooldownMillis(nowMillis = 1_000_000L))
+
+        // Immediately after submitting at t = 1_000_000L
+        val submittedAt = 1_000_000L
+        profileManager.setLastComplaintTime(submittedAt)
+
+        // After 6 hours, 6 hours remain
+        val sixHoursMs = 6L * 60L * 60L * 1000L
+        assertEquals(sixHoursMs, profileManager.getRemainingCooldownMillis(nowMillis = submittedAt + sixHoursMs))
+
+        // After 11 hours 59 minutes, 1 minute remains
+        val elevenHours59MinMs = (11L * 60L + 59L) * 60L * 1000L
+        assertEquals(60_000L, profileManager.getRemainingCooldownMillis(nowMillis = submittedAt + elevenHours59MinMs))
+
+        // After exactly 12 hours, cooldown expires
+        val twelveHoursMs = 12L * 60L * 60L * 1000L
+        assertEquals(0L, profileManager.getRemainingCooldownMillis(nowMillis = submittedAt + twelveHoursMs))
+    }
 }

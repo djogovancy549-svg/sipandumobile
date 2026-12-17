@@ -55,19 +55,24 @@ class UserProfileManager(context: Context) {
     }
 
     fun setLastComplaintTime(timeMillis: Long) {
-        prefs.edit().putLong(KEY_LAST_COMPLAINT_TIME, timeMillis).apply()
+        prefs.edit().putLong(KEY_LAST_COMPLAINT_TIME, timeMillis).commit()
     }
 
-    fun getRemainingCooldownMillis(): Long {
+    fun getRemainingCooldownMillis(nowMillis: Long = System.currentTimeMillis()): Long {
         val lastTime = getLastComplaintTime()
-        if (lastTime == 0L) return 0L
-        val cooldownMillis = 6L * 60L * 60L * 1000L // 6 Hours
-        val elapsed = System.currentTimeMillis() - lastTime
-        val remaining = cooldownMillis - elapsed
+        if (lastTime <= 0L) return 0L
+        val elapsed = nowMillis - lastTime
+        if (elapsed < 0L) {
+            return COOLDOWN_DURATION_MILLIS
+        }
+        val remaining = COOLDOWN_DURATION_MILLIS - elapsed
         return if (remaining > 0L) remaining else 0L
     }
 
     companion object {
+        const val COOLDOWN_HOURS = 12
+        const val COOLDOWN_DURATION_MILLIS = 12L * 60L * 60L * 1000L // 12 Jam
+
         private const val PREF_NAME = "rsud_aeramo_user_profile_prefs"
         private const val KEY_FULL_NAME = "user_full_name"
         private const val KEY_PHONE = "user_phone"

@@ -21,10 +21,12 @@ import com.example.security.SecurityAuditReport
 import com.example.security.SecurityGuard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -124,12 +126,56 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
     )
     val securityAuditReport: StateFlow<SecurityAuditReport> = _securityAuditReport.asStateFlow()
 
+    private val _lastComplaintTimeMs = MutableStateFlow(profileManager.getLastComplaintTime())
+    private val _cooldownRemainingMillis = MutableStateFlow(profileManager.getRemainingCooldownMillis())
+    val cooldownRemainingMillis: StateFlow<Long> = _cooldownRemainingMillis.asStateFlow()
+
     init {
         val database = AppDatabase.getDatabase(application, viewModelScope)
         repository = ComplaintRepository(database.complaintDao())
         viewModelScope.launch(Dispatchers.IO) {
             refreshFeedInternal(silent = true)
         }
+        // Live 1-second ticker for the 12-hour anti-spam cooldown
+        viewModelScope.launch {
+            _lastComplaintTimeMs.collectLatest { lastTime ->
+                if (lastTime <= 0L) {
+                    _cooldownRemainingMillis.value = 0L
+                } else {
+                    while (true) {
+                        val remaining = computeRemainingCooldown(lastTime)
+                        _cooldownRemainingMillis.value = remaining
+                        if (remaining <= 0L) break
+                        delay(1000L)
+                    }
+                }
+            }
+        }
+        // Restore cooldown anchor if user tickets exist within the last 12 hours
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.allComplaints.collectLatest { list ->
+                val userTickets = profileManager.getUserTicketNumbers()
+                val now = System.currentTimeMillis()
+                val latestUserSubmitTime = list
+                    .filter { userTickets.contains(it.ticketNumber) }
+                    .maxOfOrNull { maxOf(it.createdAt, it.timeStamp) }
+                    ?: 0L
+                if (latestUserSubmitTime > _lastComplaintTimeMs.value &&
+                    (now - latestUserSubmitTime) in 0L until UserProfileManager.COOLDOWN_DURATION_MILLIS
+                ) {
+                    profileManager.setLastComplaintTime(latestUserSubmitTime)
+                    _lastComplaintTimeMs.value = latestUserSubmitTime
+                }
+            }
+        }
+    }
+
+    private fun computeRemainingCooldown(lastTimeMs: Long): Long {
+        if (lastTimeMs <= 0L) return 0L
+        val elapsed = System.currentTimeMillis() - lastTimeMs
+        if (elapsed < 0L) return UserProfileManager.COOLDOWN_DURATION_MILLIS
+        val remaining = UserProfileManager.COOLDOWN_DURATION_MILLIS - elapsed
+        return if (remaining > 0L) remaining else 0L
     }
 
     // Navigation Stack / Screen
@@ -506,19 +552,24 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun getRemainingCooldownMillis(): Long {
-        return profileManager.getRemainingCooldownMillis()
+        val memRemaining = computeRemainingCooldown(_lastComplaintTimeMs.value)
+        val prefRemaining = profileManager.getRemainingCooldownMillis()
+        return maxOf(memRemaining, prefRemaining)
     }
 
     fun submitComplaint(onSuccess: (String) -> Unit) {
         val current = _formState.value
         if (current.isSubmitting) return
 
-        val remainingCooldown = profileManager.getRemainingCooldownMillis()
+        val remainingCooldown = getRemainingCooldownMillis()
         if (remainingCooldown > 0L) {
-            val hours = remainingCooldown / (1000 * 60 * 60)
-            val minutes = (remainingCooldown / (1000 * 60)) % 60
+            _cooldownRemainingMillis.value = remainingCooldown
+            val totalSeconds = (remainingCooldown + 999L) / 1000L
+            val hours = totalSeconds / 3600
+            val minutes = (totalSeconds % 3600) / 60
+            val seconds = totalSeconds % 60
             _formState.value = current.copy(
-                submitError = "Harap tunggu ${hours} jam ${minutes} menit lagi sebelum membuat pengaduan baru (Cooldown 6 jam untuk mencegah spam)."
+                submitError = "Harap tunggu ${hours} jam ${minutes} menit ${seconds} detik lagi sebelum membuat pengaduan baru (Jeda ${UserProfileManager.COOLDOWN_HOURS} jam untuk mencegah spam)."
             )
             return
         }
@@ -594,9 +645,12 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
             withContext(Dispatchers.Main) {
                 result.fold(
                     onSuccess = { response ->
+                        val submittedAt = System.currentTimeMillis()
                         SecurityGuard.recordSubmitSuccess()
                         profileManager.addUserTicketNumber(generatedTicket)
-                        profileManager.setLastComplaintTime(System.currentTimeMillis())
+                        profileManager.setLastComplaintTime(submittedAt)
+                        _lastComplaintTimeMs.value = submittedAt
+                        _cooldownRemainingMillis.value = UserProfileManager.COOLDOWN_DURATION_MILLIS
                         _userTicketNumbers.value = profileManager.getUserTicketNumbers()
                         _formState.value = CreateFormState(
                             reporterName = _userProfile.value.fullName,
