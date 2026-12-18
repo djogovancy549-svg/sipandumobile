@@ -170,7 +170,7 @@ fun AppSideDrawer(
 
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = userProfile.fullName,
+                                        text = userProfile.fullName.ifBlank { "Pasien / Pengguna" },
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = Color(0xFF0F172A),
@@ -178,7 +178,9 @@ fun AppSideDrawer(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = userProfile.phone.ifBlank { userProfile.email },
+                                        text = userProfile.phone.ifBlank {
+                                            userProfile.email.ifBlank { "Ketuk untuk lengkapi data diri" }
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color(0xFF64748B),
                                         maxLines = 1,

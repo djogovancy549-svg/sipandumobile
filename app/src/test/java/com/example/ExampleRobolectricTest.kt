@@ -14,7 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 class ExampleRobolectricTest {
 
     @Test
@@ -92,5 +92,38 @@ class ExampleRobolectricTest {
         // After exactly 12 hours, cooldown expires
         val twelveHoursMs = 12L * 60L * 60L * 1000L
         assertEquals(0L, profileManager.getRemainingCooldownMillis(nowMillis = submittedAt + twelveHoursMs))
+    }
+
+    @Test
+    fun `fresh user profile has no personal info and clears legacy developer defaults`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val profileManager = com.example.data.local.UserProfileManager(context)
+        profileManager.clearProfile()
+
+        val fresh = profileManager.getUserProfile()
+        assertEquals("", fresh.fullName)
+        assertEquals("", fresh.phone)
+        assertEquals("", fresh.email)
+        assertEquals("", fresh.nik)
+        assertEquals("", fresh.noBpjs)
+        assertEquals("", fresh.address)
+        assertEquals("", fresh.gender)
+        assertEquals("", fresh.bloodType)
+        assertTrue(profileManager.getUserTicketNumbers().isEmpty())
+
+        // Simulate legacy persisted developer defaults being cleared
+        profileManager.saveUserProfile(
+            com.example.data.model.UserProfile(
+                fullName = "Legacy Tester",
+                phone = "081234567890",
+                email = "djogovancy549@gmail.com",
+                nik = "5316012304950001"
+            )
+        )
+        val migrated = profileManager.getUserProfile()
+        assertEquals("", migrated.fullName)
+        assertEquals("", migrated.phone)
+        assertEquals("", migrated.email)
+        assertEquals("", migrated.nik)
     }
 }

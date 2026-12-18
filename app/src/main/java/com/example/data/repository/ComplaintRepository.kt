@@ -41,6 +41,25 @@ class ComplaintRepository(private val complaintDao: ComplaintDao) {
         complaintDao.deleteComplaint(ticketNumber)
     }
 
+    /**
+     * Ensures the local device database only retains complaints recorded by this user's device,
+     * removing any previously cached public/test entries so new or upgraded devices remain clean.
+     */
+    suspend fun retainOnlyUserTickets(userTickets: Set<String>) {
+        if (userTickets.isEmpty()) {
+            complaintDao.deleteAllDiscussions()
+            complaintDao.deleteAllComplaints()
+            return
+        }
+        val existing = complaintDao.getAllComplaintsSync()
+        for (item in existing) {
+            if (!userTickets.contains(item.ticketNumber)) {
+                complaintDao.deleteDiscussionsForTicket(item.ticketNumber)
+                complaintDao.deleteComplaint(item.ticketNumber)
+            }
+        }
+    }
+
     suspend fun submitSatisfactionReview(ticketNumber: String, rating: Int, review: String) {
         val existing = complaintDao.getComplaintByTicketSync(ticketNumber) ?: return
         val updated = existing.copy(
@@ -81,7 +100,6 @@ class ComplaintRepository(private val complaintDao: ComplaintDao) {
         )
         return remoteResult.mapCatching { serverMsg ->
             sendDiscussionMessage(ticketNumber, senderName, isHospitalStaff, message)
-            syncFeedFromAppsScript(webAppUrl)
             serverMsg
         }
     }
@@ -120,7 +138,6 @@ class ComplaintRepository(private val complaintDao: ComplaintDao) {
                 complaint
             }
             complaintDao.insertComplaint(savedComplaint)
-            syncFeedFromAppsScript(webAppUrl)
         }
     }
 
@@ -147,33 +164,98 @@ class ComplaintRepository(private val complaintDao: ComplaintDao) {
         return Pair(archivedCount, deletedCount)
     }
 
-    // Sync active feed (?action=getFeed) from Google Apps Script
-    suspend fun syncFeedFromAppsScript(webAppUrl: String): Result<Int> {
+    // Sync updates ONLY for complaints already belonging to this user (never imports other users' rows)
+    suspend fun syncFeedFromAppsScript(
+        webAppUrl: String,
+        userTickets: Set<String>
+    ): Result<Int> {
+        if (userTickets.isEmpty()) {
+            retainOnlyUserTickets(emptySet())
+            return Result.success(0)
+        }
+
+        val localUserComplaints = complaintDao.getAllComplaintsSync()
+            .filter { userTickets.contains(it.ticketNumber) }
+        if (localUserComplaints.isEmpty()) {
+            return Result.success(0)
+        }
+
         val fetchResult = AppsScriptClient.fetchFeed(webAppUrl)
         return fetchResult.mapCatching { feedResult ->
-            complaintDao.deleteActiveComplaints()
-            if (feedResult.complaints.isNotEmpty()) {
-                complaintDao.insertComplaints(feedResult.complaints)
-                val groupedDiscussions = feedResult.discussions.groupBy { it.ticketNumber }
-                for ((ticketId, discussions) in groupedDiscussions) {
-                    complaintDao.deleteDiscussionsForTicket(ticketId)
-                    complaintDao.insertDiscussions(discussions)
+            var updatedCount = 0
+            for (local in localUserComplaints) {
+                val snippet = local.description.trim().take(36)
+                val remoteMatch = feedResult.complaints.firstOrNull { remote ->
+                    remote.ticketNumber == local.ticketNumber ||
+                        (snippet.isNotBlank() &&
+                            remote.category.equals(local.category, ignoreCase = true) &&
+                            remote.description.contains(snippet, ignoreCase = true))
+                }
+                if (remoteMatch != null) {
+                    val updated = local.copy(
+                        status = remoteMatch.status,
+                        officialResponse = remoteMatch.officialResponse.ifBlank { local.officialResponse },
+                        responseType = remoteMatch.responseType.ifBlank { local.responseType },
+                        updatedAt = System.currentTimeMillis()
+                    )
+                    complaintDao.updateComplaint(updated)
+                    val matchedDiscussions = feedResult.discussions
+                        .filter { it.ticketNumber == remoteMatch.ticketNumber }
+                        .map { it.copy(ticketNumber = local.ticketNumber) }
+                    if (matchedDiscussions.isNotEmpty()) {
+                        complaintDao.deleteDiscussionsForTicket(local.ticketNumber)
+                        complaintDao.insertDiscussions(matchedDiscussions)
+                    }
+                    updatedCount++
                 }
             }
-            feedResult.complaints.size
+            updatedCount
         }
     }
 
-    // Sync archive dashboard data from Google Apps Script
-    suspend fun syncWithAppsScript(webAppUrl: String): Result<Int> {
-        val feedCount = syncFeedFromAppsScript(webAppUrl).getOrElse { -1 }
+    // Sync archive status ONLY for complaints owned by this user
+    suspend fun syncWithAppsScript(
+        webAppUrl: String,
+        userTickets: Set<String>
+    ): Result<Int> {
+        if (userTickets.isEmpty()) {
+            retainOnlyUserTickets(emptySet())
+            return Result.success(0)
+        }
+
+        val feedCount = syncFeedFromAppsScript(webAppUrl, userTickets).getOrElse { -1 }
+        val localUserComplaints = complaintDao.getAllComplaintsSync()
+            .filter { userTickets.contains(it.ticketNumber) }
+        if (localUserComplaints.isEmpty()) {
+            return Result.success(0)
+        }
+
         val fetchResult = AppsScriptClient.fetchDashboardData(webAppUrl)
         return fetchResult.fold(
             onSuccess = { fetchedList ->
-                if (fetchedList.isNotEmpty()) {
-                    complaintDao.insertComplaints(fetchedList)
+                var archiveUpdated = 0
+                for (local in localUserComplaints) {
+                    val snippet = local.description.trim().take(36)
+                    val remoteMatch = fetchedList.firstOrNull { remote ->
+                        remote.ticketNumber == local.ticketNumber ||
+                            (snippet.isNotBlank() &&
+                                remote.category.equals(local.category, ignoreCase = true) &&
+                                remote.description.contains(snippet, ignoreCase = true))
+                    }
+                    if (remoteMatch != null) {
+                        complaintDao.updateComplaint(
+                            local.copy(
+                                isArchived = true,
+                                status = remoteMatch.status,
+                                officialResponse = remoteMatch.officialResponse.ifBlank { local.officialResponse },
+                                responseType = remoteMatch.responseType.ifBlank { local.responseType },
+                                updatedAt = System.currentTimeMillis()
+                            )
+                        )
+                        archiveUpdated++
+                    }
                 }
-                Result.success(fetchedList.size + if (feedCount > 0) feedCount else 0)
+                Result.success(archiveUpdated + if (feedCount > 0) feedCount else 0)
             },
             onFailure = { err ->
                 if (feedCount >= 0) {

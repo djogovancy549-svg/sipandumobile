@@ -221,7 +221,7 @@ fun MainApp(
 
             AppScreen.HOME -> {
                 HomeScreen(
-                    complaints = allComplaints,
+                    complaints = userComplaints,
                     onNavigate = { screen -> viewModel.navigateTo(screen) },
                     onSelectComplaint = { ticket ->
                         viewModel.selectTicket(ticket)
@@ -302,7 +302,7 @@ fun MainApp(
                         }
                     },
                     isSendingReply = isSendingReply,
-                    availableTickets = allComplaints.take(5).map { it.ticketNumber },
+                    availableTickets = userComplaints.take(5).map { it.ticketNumber },
                     onSubmitRating = { rating, review ->
                         selectedTicket?.let { ticket ->
                             viewModel.submitSatisfactionSurvey(ticket, rating, review)

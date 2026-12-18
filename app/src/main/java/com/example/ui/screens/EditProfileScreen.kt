@@ -250,22 +250,25 @@ fun EditProfileScreen(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         Text(
-                            text = fullName.ifBlank { "Nama Pasien" },
+                            text = fullName.ifBlank { "Profil Pasien Baru" },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = email.ifBlank { "Email belum diatur" },
+                            text = email.ifBlank {
+                                phone.ifBlank { "Data diri masih kosong • Lengkapi sesuai kebutuhan" }
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
 
+                        val isProfileFilled = fullName.isNotBlank() && phone.isNotBlank()
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = Color(0xFFECFDF5)
+                            color = if (isProfileFilled) Color(0xFFECFDF5) else MaterialTheme.colorScheme.surfaceVariant
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -274,15 +277,15 @@ fun EditProfileScreen(
                                 Icon(
                                     imageVector = Icons.Default.CheckCircle,
                                     contentDescription = null,
-                                    tint = Color(0xFF059669),
+                                    tint = if (isProfileFilled) Color(0xFF059669) else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "Profil Pasien Terverifikasi RSUD",
+                                    text = if (isProfileFilled) "Data Tersimpan Privat di Perangkat" else "Profil Belum Dilengkapi",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF047857),
+                                    color = if (isProfileFilled) Color(0xFF047857) else MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontSize = 10.sp
                                 )
                             }

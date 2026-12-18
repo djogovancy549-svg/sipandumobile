@@ -8,17 +8,45 @@ class UserProfileManager(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
 
     fun getUserProfile(): UserProfile {
+        val rawFullName = prefs.getString(KEY_FULL_NAME, "") ?: ""
+        val rawPhone = prefs.getString(KEY_PHONE, "") ?: ""
+        val rawEmail = prefs.getString(KEY_EMAIL, "") ?: ""
+        val rawNik = prefs.getString(KEY_NIK, "") ?: ""
+        val rawNoBpjs = prefs.getString(KEY_NO_BPJS, "") ?: ""
+        val rawAddress = prefs.getString(KEY_ADDRESS, "") ?: ""
+
+        // One-time cleanup if legacy developer default profile was previously persisted
+        if (rawEmail.equals("djogovancy549@gmail.com", ignoreCase = true) &&
+            rawNik == "5316012304950001"
+        ) {
+            clearProfile()
+            return UserProfile()
+        }
+
         return UserProfile(
-            fullName = prefs.getString(KEY_FULL_NAME, "Djogo Vancy") ?: "Djogo Vancy",
-            phone = prefs.getString(KEY_PHONE, "081234567890") ?: "081234567890",
-            email = prefs.getString(KEY_EMAIL, "djogovancy549@gmail.com") ?: "djogovancy549@gmail.com",
-            nik = prefs.getString(KEY_NIK, "5316012304950001") ?: "5316012304950001",
-            noBpjs = prefs.getString(KEY_NO_BPJS, "0001234567890") ?: "0001234567890",
-            address = prefs.getString(KEY_ADDRESS, "Kel. Danga, Kec. Aesesa, Kab. Nagekeo") ?: "Kel. Danga, Kec. Aesesa, Kab. Nagekeo",
-            gender = prefs.getString(KEY_GENDER, "Laki-laki") ?: "Laki-laki",
-            bloodType = prefs.getString(KEY_BLOOD_TYPE, "O") ?: "O",
+            fullName = rawFullName,
+            phone = rawPhone,
+            email = rawEmail,
+            nik = rawNik,
+            noBpjs = rawNoBpjs,
+            address = rawAddress,
+            gender = prefs.getString(KEY_GENDER, "") ?: "",
+            bloodType = prefs.getString(KEY_BLOOD_TYPE, "") ?: "",
             avatarColorHex = prefs.getLong(KEY_AVATAR_COLOR, 0xFF0B4F6C)
         )
+    }
+
+    fun clearProfile() {
+        prefs.edit()
+            .remove(KEY_FULL_NAME)
+            .remove(KEY_PHONE)
+            .remove(KEY_EMAIL)
+            .remove(KEY_NIK)
+            .remove(KEY_NO_BPJS)
+            .remove(KEY_ADDRESS)
+            .remove(KEY_GENDER)
+            .remove(KEY_BLOOD_TYPE)
+            .commit()
     }
 
     fun saveUserProfile(profile: UserProfile) {
@@ -43,7 +71,7 @@ class UserProfileManager(context: Context) {
         if (ticket.isBlank()) return
         val current = getUserTicketNumbers().toMutableSet()
         current.add(ticket)
-        prefs.edit().putStringSet(KEY_USER_TICKETS, current).apply()
+        prefs.edit().putStringSet(KEY_USER_TICKETS, current).commit()
     }
 
     fun isUserTicket(ticket: String): Boolean {

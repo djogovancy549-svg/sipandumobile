@@ -313,7 +313,7 @@ fun CreateComplaintScreen(
                             value = formState.reporterName,
                             onValueChange = { onFormChange(null, null, null, null, it, null, null, null, null, null, null) },
                             label = { Text("Nama Anda (Boleh Anonim / Kosong)") },
-                            placeholder = { Text("Contoh: Ahmad Subagyo") },
+                            placeholder = { Text("Masukkan nama Anda (opsional)") },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("input_reporter_name")
@@ -329,7 +329,7 @@ fun CreateComplaintScreen(
                                 value = formState.reporterPhone,
                                 onValueChange = { onFormChange(null, null, null, null, null, it, null, null, null, null, null) },
                                 label = { Text("No. HP (Opsional)") },
-                                placeholder = { Text("0812xxxx") },
+                                placeholder = { Text("08xxxxxxxxxx") },
                                 isError = formState.errors.containsKey("reporterPhone"),
                                 supportingText = {
                                     formState.errors["reporterPhone"]?.let {
@@ -345,7 +345,7 @@ fun CreateComplaintScreen(
                                 value = formState.medicalRecordNumber,
                                 onValueChange = { onFormChange(null, null, null, null, null, null, null, it, null, null, null) },
                                 label = { Text("No. RM (Opsional)") },
-                                placeholder = { Text("RM-123456") },
+                                placeholder = { Text("No. Rekam Medis") },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("input_medical_record")
@@ -884,7 +884,7 @@ fun CreateComplaintScreen(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Lihat Papan Transparansi")
+                    Text("Lihat Riwayat Saya")
                 }
             },
             dismissButton = {

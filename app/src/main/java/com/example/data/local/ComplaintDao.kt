@@ -54,6 +54,15 @@ interface ComplaintDao {
     @Query("DELETE FROM discussions WHERE ticketNumber = :ticketNumber")
     suspend fun deleteDiscussionsForTicket(ticketNumber: String)
 
+    @Query("SELECT * FROM complaints ORDER BY createdAt DESC")
+    suspend fun getAllComplaintsSync(): List<ComplaintEntity>
+
+    @Query("DELETE FROM complaints")
+    suspend fun deleteAllComplaints()
+
+    @Query("DELETE FROM discussions")
+    suspend fun deleteAllDiscussions()
+
     @Query("DELETE FROM complaints WHERE isArchived = 0")
     suspend fun deleteActiveComplaints()
 

@@ -716,7 +716,7 @@ fun HomeScreen(
             item {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Text(
-                        text = "Aduan Publik Paling Terkini",
+                        text = "Aduan Terbaru Anda",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -900,13 +900,13 @@ fun HomeScreen(
             ) {
                 Column {
                     Text(
-                        text = "Transparansi Pengaduan",
+                        text = "Riwayat Kode Aduan Anda",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Matriks kode berbeda warna • Ketuk sel untuk detail",
+                        text = "Matriks kode pribadi Anda • Ketuk sel untuk detail",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -943,14 +943,14 @@ fun HomeScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "Belum ada pengaduan di sistem",
+                            text = "Belum ada riwayat pengaduan Anda",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Ketuk 'Buat Aduan' untuk menyampaikan aspirasi atau keluhan layanan pertama Anda.",
+                            text = "Daftar ini kosong hingga Anda mengirimkan pengaduan pertama Anda secara mandiri.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center

@@ -134,7 +134,11 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
         val database = AppDatabase.getDatabase(application, viewModelScope)
         repository = ComplaintRepository(database.complaintDao())
         viewModelScope.launch(Dispatchers.IO) {
-            refreshFeedInternal(silent = true)
+            val ownTickets = profileManager.getUserTicketNumbers()
+            repository.retainOnlyUserTickets(ownTickets)
+            if (ownTickets.isNotEmpty()) {
+                refreshFeedInternal(silent = true)
+            }
         }
         // Live 1-second ticker for the 12-hour anti-spam cooldown
         viewModelScope.launch {
@@ -222,7 +226,15 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
     private val _archiveTabFilter = MutableStateFlow("ALL") // "ALL", "ARCHIVE", "ACTIVE"
     val archiveTabFilter: StateFlow<String> = _archiveTabFilter.asStateFlow()
 
-    val availableBulanTahunList: StateFlow<List<String>> = allComplaints.map { list ->
+    val userComplaints: StateFlow<List<ComplaintEntity>> = combine(
+        allComplaints,
+        _userTicketNumbers
+    ) { list, tickets ->
+        if (tickets.isEmpty()) emptyList()
+        else list.filter { item -> tickets.contains(item.ticketNumber) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val availableBulanTahunList: StateFlow<List<String>> = userComplaints.map { list ->
         list.map { it.bulanTahun }.filter { it.isNotBlank() }.distinct()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -241,19 +253,6 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
     ) { (s, c), (st, bt), tab ->
         FilterState(s, c, st, bt, tab)
     }
-
-    val userComplaints: StateFlow<List<ComplaintEntity>> = combine(
-        allComplaints,
-        _userProfile,
-        _userTicketNumbers
-    ) { list, profile, tickets ->
-        list.filter { item ->
-            tickets.contains(item.ticketNumber) ||
-            (profile.phone.isNotBlank() && item.reporterPhone == profile.phone) ||
-            (profile.email.isNotBlank() && item.reporterEmail.equals(profile.email, ignoreCase = true)) ||
-            (profile.fullName.isNotBlank() && item.reporterName.equals(profile.fullName, ignoreCase = true))
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val filteredComplaints: StateFlow<List<ComplaintEntity>> = combine(
         userComplaints,
@@ -288,8 +287,8 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
     fun setBulanTahunFilter(bt: String?) { _bulanTahunFilter.value = if (_bulanTahunFilter.value == bt) null else bt }
     fun setArchiveTabFilter(tab: String) { _archiveTabFilter.value = tab }
 
-    // Dashboard Analytics & Stats
-    val dashboardStats: StateFlow<DashboardStats> = allComplaints.map { list ->
+    // Dashboard Analytics & Stats (khusus data riwayat milik pengguna sendiri)
+    val dashboardStats: StateFlow<DashboardStats> = userComplaints.map { list ->
         val bulanNama = listOf("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
         val bulananMap = bulanNama.associateWith { 0 }.toMutableMap()
         val triwulanMap = mutableMapOf("Q1" to 0, "Q2" to 0, "Q3" to 0, "Q4" to 0)
@@ -335,7 +334,7 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardStats())
 
     // Pivot Table Matrix (Kategori x Q1..Q4)
-    val pivotTableData: StateFlow<Pair<List<PivotRow>, PivotRow>> = allComplaints.map { list ->
+    val pivotTableData: StateFlow<Pair<List<PivotRow>, PivotRow>> = userComplaints.map { list ->
         val cal = Calendar.getInstance()
         val kategoriSet = list.map { it.category.ifBlank { "Lainnya" } }.distinct().sorted()
 
@@ -368,16 +367,25 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Pair(emptyList(), PivotRow("", 0, 0, 0, 0, 0)))
 
     private suspend fun refreshFeedInternal(silent: Boolean): Result<Int> {
+        val ownTickets = profileManager.getUserTicketNumbers()
+        if (ownTickets.isEmpty()) {
+            _syncStatusMessage.value = if (!silent) "Belum ada pengaduan yang Anda catat." else null
+            return Result.success(0)
+        }
         _isSyncingFeed.value = true
-        val result = repository.syncFeedFromAppsScript(embeddedAppsScriptUrl)
+        val result = repository.syncFeedFromAppsScript(embeddedAppsScriptUrl, ownTickets)
         _isSyncingFeed.value = false
         result.fold(
             onSuccess = { count ->
-                _syncStatusMessage.value = "Terhubung ke Google Sheet ($count aduan aktif)"
+                _syncStatusMessage.value = if (count > 0) {
+                    "Pembaruan status $count pengaduan Anda dimuat"
+                } else {
+                    "Riwayat pengaduan Anda sudah terbaru"
+                }
             },
             onFailure = { err ->
                 if (!silent) {
-                    _syncStatusMessage.value = "Gagal memuat feed: ${err.message ?: "Periksa koneksi internet"}"
+                    _syncStatusMessage.value = "Gagal memuat pembaruan: ${err.message ?: "Periksa koneksi internet"}"
                 }
             }
         )
@@ -386,14 +394,26 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun refreshFeed(onResult: ((Boolean, String) -> Unit)? = null) {
         viewModelScope.launch(Dispatchers.IO) {
+            val ownTickets = profileManager.getUserTicketNumbers()
+            if (ownTickets.isEmpty()) {
+                withContext(Dispatchers.Main) {
+                    onResult?.invoke(true, "Belum ada pengaduan yang Anda buat di perangkat ini.")
+                }
+                return@launch
+            }
             val result = refreshFeedInternal(silent = false)
             withContext(Dispatchers.Main) {
                 result.fold(
                     onSuccess = { count ->
-                        onResult?.invoke(true, "Berhasil memuat $count pengaduan terbaru dari Google Sheet.")
+                        val msg = if (count > 0) {
+                            "Berhasil memperbarui status $count pengaduan milik Anda."
+                        } else {
+                            "Data pengaduan Anda sudah paling baru."
+                        }
+                        onResult?.invoke(true, msg)
                     },
                     onFailure = { err ->
-                        onResult?.invoke(false, "Gagal memuat data sheet: ${err.message ?: "Periksa koneksi internet"}")
+                        onResult?.invoke(false, "Gagal memuat pembaruan: ${err.message ?: "Periksa koneksi internet"}")
                     }
                 )
             }
@@ -410,18 +430,23 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    // Apps Script Sync (menggunakan URL tertanam di kode)
+    // Apps Script Sync (hanya untuk tiket milik pengguna sendiri)
     fun syncWithAppsScript(onResult: (Boolean, String) -> Unit) {
+        val ownTickets = profileManager.getUserTicketNumbers()
+        if (ownTickets.isEmpty()) {
+            onResult(true, "Belum ada pengaduan milik Anda untuk disinkronkan.")
+            return
+        }
         val validatedUrl = SecurityGuard.validateAppsScriptUrl(embeddedAppsScriptUrl).getOrElse { err ->
             onResult(false, err.message ?: "Konfigurasi koneksi server tidak valid.")
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
-            val result = repository.syncWithAppsScript(validatedUrl)
+            val result = repository.syncWithAppsScript(validatedUrl, ownTickets)
             withContext(Dispatchers.Main) {
                 result.fold(
                     onSuccess = { count ->
-                        onResult(true, "Berhasil menyinkronkan $count data pengaduan.")
+                        onResult(true, "Berhasil menyinkronkan $count pembaruan pengaduan Anda.")
                     },
                     onFailure = { err ->
                         onResult(false, "Sinkronisasi data gagal: ${err.message ?: "Periksa koneksi internet Anda"}")
@@ -444,19 +469,25 @@ class ComplaintViewModel(application: Application) : AndroidViewModel(applicatio
         _trackingInput.value = ticket
     }
 
-    val selectedComplaint: StateFlow<ComplaintEntity?> = _selectedTicketNumber
-        .flatMapLatest { ticket ->
-            if (ticket.isNullOrBlank()) flowOf(null)
-            else repository.getComplaintByTicket(ticket)
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val selectedComplaint: StateFlow<ComplaintEntity?> = combine(
+        _selectedTicketNumber,
+        _userTicketNumbers
+    ) { ticket, ownTickets ->
+        if (ticket.isNullOrBlank() || !ownTickets.contains(ticket)) null else ticket
+    }.flatMapLatest { ticket ->
+        if (ticket == null) flowOf(null)
+        else repository.getComplaintByTicket(ticket)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    val selectedDiscussions: StateFlow<List<DiscussionEntity>> = _selectedTicketNumber
-        .flatMapLatest { ticket ->
-            if (ticket.isNullOrBlank()) flowOf(emptyList())
-            else repository.getDiscussions(ticket)
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val selectedDiscussions: StateFlow<List<DiscussionEntity>> = combine(
+        _selectedTicketNumber,
+        _userTicketNumbers
+    ) { ticket, ownTickets ->
+        if (ticket.isNullOrBlank() || !ownTickets.contains(ticket)) null else ticket
+    }.flatMapLatest { ticket ->
+        if (ticket == null) flowOf(emptyList())
+        else repository.getDiscussions(ticket)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Chat / Reply to Google Sheet
     private val _chatMessageInput = MutableStateFlow("")
